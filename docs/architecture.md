@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
-date: 2026-11-12
-version: 2.1.1
+date: 2026-12-10
+version: 2.2.0
 ---
 
 # 系統架構
@@ -47,7 +47,7 @@ flowchart TD
   T --> P[loadSettings 套用上次的設定]
   P --> U[render loop]
   U --> V{使用者操作}
-  V -->|切換隔間 腰牆 樑| R
+  V -->|切換隔間 玻璃帶 樑| R
   V -->|切換家具擺法| T
   V -->|陽光滑桿| X[更新太陽位置與色溫]
   V -->|進入室內| Y[漫遊模式 完整牆高 顯示天花板 停用 OrbitControls]
@@ -70,13 +70,13 @@ flowchart TD
 | WALL_H / SLAB_T / WALL_TOP | 室內淨高 306（2026-11 實測）、樓板厚 15、牆頂 321 |
 | MB_BOX / mbBox | 主臥沿北牆的包管（假樑）與門內走道平釘天花的範圍與開關 |
 | PIPE_Z / PIPE_R | 天花板明管與 VAF 風管的管中心高（淨高 − 10）與半徑 |
-| CEIL / ceilH / B1_FLAT / b1Ceil | 各房間天花板高度（廚房、浴室降板；臥室一與走道平釘 300 由面板切換，玻璃隔間頂與崁燈跟著） |
+| CEIL / ceilH / B1_FLAT / b1Ceil | 各房間天花板高度（廚房、浴室降板；臥室一與走道平釘 278 由面板切換，玻璃帶頂與崁燈跟著） |
 | BEAM_TOP / BEAM_BOTTOM | 樑頂（與牆頂切齊）、樑底離地（暫定 270） |
 | WALLS | 由 WL、OP 推算的牆段：外牆面方向、端點外延、開口（門窗位置、窗台、楣樑、門窗形式） |
 | BEAMS | 樑的平面範圍；ext 表示在外牆以外、用外牆磚材質 |
 | PARAPETS / PLANTERS / SHAFTS / CANOPY | 女兒牆、花台、管道間與柱、陽台弧形天花板（頂面齊樓板頂，底面低於室內天花板 drop，藏 VAF 排風管） |
 | ROOMS / FLOOR_PATCHES | 房間地板矩形、材質、尺寸與面積；牆下補片與門檻 |
-| PARTS | 臥室一可切換玻璃隔間的牆段 |
+| PARTS / GLASS_BAND / waistOf | 臥室一北牆可切換頂部玻璃帶的牆段；玻璃帶高度（預設 45，從臥室一天花板往下）與實牆頂的推算（西牆與木門不在內） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
