@@ -230,8 +230,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
           <div class="field">
             <label for="sel-living">電視與沙發</label>
             <select id="sel-living">
+              <option value="normal">電視壁掛隔間牆（臥室一北牆）</option>
               <option value="swap">電視靠結構牆（客廳北側外牆）</option>
-              <option value="normal">電視靠隔間牆（臥室一牆）</option>
             </select>
           </div>
         </div>
@@ -556,7 +556,7 @@ const FRIDGE_X1 = lo('kE');                                                   //
 // 降板天花（地面到天花板，cm）：客戶單元圖沒有標示，先用常見值（廚房包排油煙管、浴室包暖風機與排風管），待現場確認
 const CEIL = { kitchen: 250, gbath: 230, mbath: 230 };
 const ceilH = roomId => CEIL[roomId] ?? WALL_H;
-// 臥室一與走道天花板：flat＝平釘到 B1_FLAT（藏兩支天花板明管，北牆玻璃帶的頂跟著停在這裡、上方木作封板）、exposed＝露明（淨高 WALL_H，管線外露）
+// 臥室一與走道天花板：flat＝平釘到 B1_FLAT（藏兩支天花板明管；北牆玻璃帶頂停在樑底 BEAM_BOTTOM，與天花板無關）、exposed＝露明（淨高 WALL_H，管線外露）
 //   由面板切換；flat 時 CEIL.bed1 與 CEIL.hall = B1_FLAT，exposed 時刪除。管底（PIPE_Z - PIPE_R）扣角材與板材約 10 cm，實測管底若更低要再降
 const PIPE_Z = WALL_H - 10;          // 天花板明管的管中心離地（貼天花板，管頂離天花板約 2.5）；VAF 風管也用這個高度
 const PIPE_R = 7.5;                   // 明管半徑（ø15）
@@ -1323,9 +1323,9 @@ function buildLayout(key) {
 
 // 可重建元素：牆、女兒牆、管道間（隨剖切高度變化）
 // 臥室一北牆隔間：玻璃段只做在面向客廳的範圍（臥室一西牆內面 ~ 客廳東牆內面）
-// 臥室一北牆（面向客廳）：實牆＋頂部玻璃帶（2026-12-10 討論決定：天花板往下 GLASS_BAND cm 為玻璃、以下實牆）
+// 臥室一北牆（面向客廳）：實牆＋頂部玻璃帶（2026-12-10 討論決定：樑底往下 GLASS_BAND cm 為玻璃、以下實牆；北牆全長上方是「廚房／臥室一北側樑」與東側大樑，結構樑不能切，玻璃只能做到樑底）
 // 西牆走道段與臥室一門維持原狀（木門、門上方實牆），不拆、不改玻璃
-const GLASS_BAND = 45;   // 頂部玻璃帶高度（cm）：實牆頂 = 臥室一天花板 − 45（平釘 278 → 233、露明 306 → 261）
+const GLASS_BAND = 45;   // 頂部玻璃帶高度（cm）：實牆頂 = 樑底 − 45（樑底暫定 BEAM_BOTTOM 270 → 225），與天花板平釘或露明無關
 const PARTS = {
   b1n: { vertical: false, fixed: WL.kN.c, t: WL.kN.t, from: hi('b1W'), to: lo('livE'), panels: 4 },
 };
@@ -1336,7 +1336,8 @@ const FRAMES = {
   white: { name: '白框', desc: '白色鋁框，與牆面同色' },
 };
 const partition = { mode: 'glass', band: GLASS_BAND, frame: 'none' };   // 預設：實牆＋頂部玻璃帶
-const waistOf = () => Math.max(0, b1Top() - partition.band);           // 實牆頂（玻璃帶下緣）離地：跟著臥室一天花板模式變
+const glassTop = () => BEAM_BOTTOM;                                      // 玻璃帶上緣 = 樑底（現場量到樑底後改 BEAM_BOTTOM，實牆頂跟著變）
+const waistOf = () => Math.max(0, glassTop() - partition.band);         // 實牆頂（玻璃帶下緣）離地 = 樑底 − 玻璃帶
 partition.glassType = 'clear';   // clear = 透明、reeded = 長虹玻璃
 // 長虹玻璃：直向圓弧紋路，紋距約 2 cm，半透光
 const reededTex = (() => {
@@ -1367,14 +1368,14 @@ const panelsOf = p => partition.frame === 'none' ? Math.min(p.panels, 2) : p.pan
 function partitionWall(w) {
   const p = PARTS[w.id];
   if (!p || partition.mode !== 'glass') return w;
-  const sill = waistOf(), head = b1Top();                                // 玻璃帶：實牆頂到臥室一天花板（露明 306 或平釘 278），以上為樓板邊或木作封板
+  const sill = waistOf(), head = glassTop();                             // 玻璃帶：實牆頂到樑底（以上是樑；平釘 278 時樑比天花板低 8 cm 露出）
   if (sill >= head) return w;                                            // 玻璃帶高度 0 = 實牆
   const glassMat = partition.glassType === 'reeded' ? reededMat(p.to - p.from) : partition.frame === 'none' ? mat.clear : mat.glass;
   return { ...w, open: [{ from: p.from, to: p.to, sill, head, glass: true, glassMat }] };
 }
 function buildPartitionFrame(cut, group) {
   if (partition.mode !== 'glass') return;
-  const gTop = b1Top(), top = Math.min(gTop, cut), wa = waistOf();
+  const gTop = glassTop(), top = Math.min(gTop, cut), wa = waistOf();
   if (wa >= gTop) return;                                                // 玻璃帶高度 0 = 實牆，不畫框
   const none = partition.frame === 'none';
   const f = partition.frame === 'white' ? mat.frameWhite : mat.rail;
@@ -1388,7 +1389,7 @@ function buildPartitionFrame(cut, group) {
     if (none) {
       bar(p.from, p.to, wa, wa + 0.6, p.t + 0.4, mat.silver);          // 實牆頂銀白收邊（蓋住牆頂剖面色）
       bar(p.from, p.to, wa, wa + 4, 3.5, mat.silver);                   // 下槽
-      if (cut >= gTop) bar(p.from, p.to, top - 4, top, 3.5, mat.silver); // 上槽（天花板下）
+      if (cut >= gTop) bar(p.from, p.to, top - 4, top, 3.5, mat.silver); // 上槽（樑底下）
       for (let i = 1; i < n; i++) {                                     // 玻璃對接縫（透明膠）
         const s = p.from + step * i;
         bar(s - 0.3, s + 0.3, wa, top, 1.4, mat.joint);
@@ -1440,7 +1441,7 @@ const tvMat = {
   vitrine: new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.35, metalness: 0.3 }),   // MILSBO 白色鋁框
 };
 let tvGroup = null;
-const living = { swap: true };   // 預設：電視靠結構牆（客廳北側外牆）
+const living = { swap: false };   // 預設（2026-12-10 決定）：電視壁掛在隔間牆（臥室一北牆）上、沙發靠客廳北側結構牆；swap = 互換
 const LIVING_MIRROR = hi('livN') + lo('kN');   // 客廳北牆內面 + 南側（臥室一牆）牆面
 const boxRaw = (...a) => box(...a), Praw = (...a) => P(...a), gapLabelRaw = (...a) => gapLabel(...a);
 function buildTV() {
@@ -1619,7 +1620,7 @@ function buildTV() {
         (partition.mode === 'glass' && waistOf() < 120 ? `<li>沙發靠背高 80 cm，${waistOf() >= 80 ? '低於' : '高於'}實牆頂 ${waistOf()} cm${waistOf() >= 80 ? '，從臥室一看出去不會被沙發擋到' : '，沙發靠背會露在玻璃前'}。</li>` : '')
       : glass
         ? `<li>上方為玻璃無法壁掛，以電視原廠雙腳（腳高約 ${TV.foot} cm，左右各內縮 ${TV.footInset} cm）直接立在 IKEA BESTÅ 電視櫃（180 × 42 × 39，白色/胡桃木紋門板）上。</li>`
-        : `<li>沙發靠北側結構牆，沙發上方做木作吊櫃（牆到牆，高度：${BEAM_BOTTOM}～${WALL_H} 公分，櫃底切齊樑的下緣、到頂包覆管線）。</li><li>壁掛於電視牆，中心對齊客廳中軸，下方放 IKEA BESTÅ 電視櫃（180 × 42 × 39，櫃面到電視下緣約 ${Math.round(h0 - BENCH.h)} cm）。原電視與網路插座（FL+30 cm）會被電視櫃擋住，建議重拉線路時改到電視背後約 FL+90 cm。</li>`);
+        : `<li>沙發靠北側結構牆，沙發上方做木作吊櫃（牆到牆，高度：${BEAM_BOTTOM}～${WALL_H} 公分，櫃底切齊樑的下緣、到頂包覆管線）。</li><li>壁掛於電視牆（臥室一北牆${partition.mode === 'glass' && partition.band > 0 ? `；重做的木作實牆高 ${waistOf()}，電視範圍牆內加夾板補強、壁掛架鎖在補強板上` : ''}），中心對齊客廳中軸，下方放 IKEA BESTÅ 電視櫃（180 × 42 × 39，櫃面到電視下緣約 ${Math.round(h0 - BENCH.h)} cm）。原電視與網路插座（FL+30 cm）會被電視櫃擋住，建議重拉線路時改到電視背後約 FL+90 cm。</li>`);
   document.getElementById('sel-living').value = swap ? 'swap' : 'normal';
   updateSummary();
 }
@@ -2139,7 +2140,7 @@ function b1DeviceMove(d) {
   const p = PARTS[d.wall];
   if (partition.mode !== 'glass' || !p) return { moved: false, to: null, redo: false };   // 西牆不改：開關 h 原位不動
   const s = devHalf(d), wa = waistOf();
-  const inWall = wa < b1Top() && d.at > p.from && d.at < p.to;   // 北牆整面重做：牆內插座原位重新安裝，離玻璃帶下槽太近則另找位置
+  const inWall = wa < glassTop() && d.at > p.from && d.at < p.to;   // 北牆整面重做：牆內插座原位重新安裝，離玻璃帶下槽太近則另找位置
   const moved = inWall && d.h + s.h + DEV_CLEAR > wa;
   return { moved, to: null, redo: inWall && !moved };
 }
@@ -3078,7 +3079,7 @@ function updateSummary() {
   put('sum-master', txt('sel-layout') + (mbBox === 'box' ? ' · 北牆包管' : ''));
   const glassName = partition.glassType === 'reeded' ? '長虹玻璃' : '透明玻璃';
   put('sum-bed1', (partition.mode !== 'glass' || partition.band <= 0 ? '實牆'
-    : `實牆到 ${waistOf()}＋頂部 ${partition.band} cm ${FRAMES[partition.frame].name}${glassName}`) + (b1Ceil === 'flat' ? ` · 平釘 ${B1_FLAT}` : ''));
+    : `實牆到 ${waistOf()}＋頂部 ${partition.band} cm ${FRAMES[partition.frame].name}${glassName}（頂到樑底 ${glassTop()}）`) + (b1Ceil === 'flat' ? ` · 平釘 ${B1_FLAT}` : ''));
   saveSettings();
 }
 function setKitchen(open) {
@@ -3114,8 +3115,8 @@ function b1nNote() {
 }
 function updatePartitionUI() {
   const glass = partition.mode === 'glass';
-  band.max = b1Top() - 40;                                                              // 玻璃帶最高到天花板下 40（至少留 40 cm 實牆）
-  if (partition.band > b1Top() - 40) partition.band = b1Top() - 40;
+  band.max = glassTop() - 40;                                                           // 玻璃帶最高到樑底下 40（至少留 40 cm 實牆）
+  if (partition.band > glassTop() - 40) partition.band = glassTop() - 40;
   band.value = partition.band;
   document.getElementById('sel-b1ceil').value = b1Ceil;
   document.getElementById('sel-part').value = partition.mode;
@@ -3132,18 +3133,18 @@ function updatePartitionUI() {
     ? '北牆與西牆皆為實牆，客廳電視可壁掛在北牆上。'
     : full
       ? '北牆玻璃帶高度 0，等於實牆；西牆走道段與臥室一木門不動。'
-      : `北牆整面拆除，下方重做 ${wa} cm 木作實牆（厚同原牆、雙面封板，${b1nNote()}），頂部 ${partition.band} cm 為${glassName}（${panelsOf(PARTS.b1n)} 片，${F.desc}）；西牆走道段與臥室一木門維持原狀，門上方實牆。` +
-        (tvOnWall ? '實牆高於電視上緣，電視仍可壁掛。' : '客廳電視無法壁掛，改以原廠雙腳放在電視櫃上。');
+      : `北牆整面拆除，下方重做 ${wa} cm 木作實牆（厚同原牆、雙面封板，${b1nNote()}），頂部 ${partition.band} cm 為${glassName}（${panelsOf(PARTS.b1n)} 片，${F.desc}），玻璃帶頂停在樑底 ${glassTop()}；西牆走道段與臥室一木門維持原狀，門上方實牆。` +
+        (living.swap ? '電視掛在客廳北牆，不受實牆高度影響。' : tvOnWall ? '實牆高於電視上緣，電視壁掛在這面木作實牆上（牆內加夾板補強）。' : '客廳電視無法壁掛，改以原廠雙腳放在電視櫃上。');
   if (glass && !full) partNote.textContent += b1Ceil === 'flat'
-    ? ` 臥室一與走道天花板平釘到 ${B1_FLAT}，玻璃帶頂停在 ${B1_FLAT}、上方 ${WALL_H - B1_FLAT} cm 木作封板；兩支天花板明管藏在天花板內。`
-    : ` 臥室一與走道天花板露明，玻璃帶頂到 ${WALL_H}；兩支天花板明管從西牆上方穿過，不經過北牆玻璃帶。`;
+    ? ` 臥室一與走道天花板平釘到 ${B1_FLAT}，${B1_FLAT > glassTop() ? `樑比天花板低 ${B1_FLAT - glassTop()} cm、沿北牆露出` : '樑底與天花板切齊'}；兩支天花板明管藏在天花板內。`
+    : ` 臥室一與走道天花板露明到 ${WALL_H}，樑露出 ${WALL_H - glassTop()} cm；兩支天花板明管從西牆上方穿過，不經過北牆玻璃帶。`;
   updateSummary();
 }
 function setPartition(mode) { partition.mode = mode; updatePartitionUI(); rebuild(+cut.value); buildTV(); }
 document.getElementById('sel-frame').addEventListener('change', e => { partition.frame = e.target.value; updatePartitionUI(); rebuild(+cut.value); });
 document.getElementById('sel-glass').addEventListener('change', e => { partition.glassType = e.target.value; updatePartitionUI(); rebuild(+cut.value); });
 buildTV();
-document.getElementById('sel-living').addEventListener('change', e => { living.swap = e.target.value === 'swap'; buildTV(); });
+document.getElementById('sel-living').addEventListener('change', e => { living.swap = e.target.value === 'swap'; buildTV(); updatePartitionUI(); });
 document.getElementById('sel-part').addEventListener('change', e => setPartition(e.target.value));
 band.addEventListener('input', () => { partition.band = +band.value; updatePartitionUI(); rebuild(+cut.value); buildTV(); });
 // 臥室一天花板：平釘 300 時 CEIL.bed1 生效（天花板、崁燈、玻璃頂、明管藏起來），露明時刪除
@@ -3268,7 +3269,7 @@ function loadSettings() {
     const pick = (v, ok, d) => (typeof v === 'string' && ok.includes(v)) ? v : d;
     const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : d;
     const p = (s.part && typeof s.part === 'object' && !Array.isArray(s.part)) ? s.part : {};
-    living.swap = pick(s.living, ['swap', 'normal'], 'swap') === 'swap';
+    living.swap = pick(s.living, ['swap', 'normal'], 'normal') === 'swap';
     partition.mode = pick(p.mode, ['solid', 'glass'], 'glass');
     partition.frame = pick(p.frame, Object.keys(FRAMES), 'none');
     partition.glassType = pick(p.glass, ['clear', 'reeded'], 'clear');
@@ -3603,7 +3604,7 @@ function quoteMeasure() {
   for (const b of BEAMS) if (b.x1 > C.x0 && b.x0 < C.x1 && b.y1 > cback && b.y0 < cf) cabLen -= Math.min(C.x1, b.x1) - Math.max(C.x0, b.x0);
   const r1 = v => Math.round(v * 10) / 10;
   return {
-    v: 4,                    // 4：bed1.band（頂部玻璃帶）、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
+    v: 5,                    // 5：bed1.beam（玻璃帶頂 = 樑底）、tvWall.center；4：bed1.band、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
     wallH: WALL_H,
     indoorArea: Math.round(ROOMS.filter(r => !r.out).reduce((s, r) => s + r.area, 0) * 100) / 100,   // m²
     lights: { indoor: LIGHTS.filter(L => !L.out).map(L => ({ kind: lightType(L), type: LIGHT_NAME[lightType(L)], room: L.room, sw: L.sw })) },   // kind＝穩定代碼，type＝顯示名稱（臥室一平釘時 h 為崁燈）
@@ -3614,11 +3615,11 @@ function quoteMeasure() {
     kitchenDevices: KITCHEN_WALL_DEVICES.map(d => ({ name: d.name, place: d.place, h: d.h, kind: d.kind, gang: d.gang, note: d.note || '' })),
     kitchen: { knLen: r1(lo('kE') - COUNTER_X1), openW: r1(OP.kOpen[1] - OP.kOpen[0]), openH: 230, keLen: r1(FRIDGE_Y[0] - hi('kN')) },
     glass: glassOn,
-    bed1: { waist: glassOn ? waistOf() : b1Top(), band: glassOn ? partition.band : 0, glassType: partition.glassType, frame: FRAMES[partition.frame].name, ceil: b1Top(), flat: b1Ceil === 'flat', area: ROOMS.find(r => r.id === 'bed1').area, hallArea: ROOMS.find(r => r.id === 'hall').area,
+    bed1: { waist: glassOn ? waistOf() : glassTop(), band: glassOn ? partition.band : 0, beam: glassTop(), glassType: partition.glassType, frame: FRAMES[partition.frame].name, ceil: b1Top(), flat: b1Ceil === 'flat', area: ROOMS.find(r => r.id === 'bed1').area, hallArea: ROOMS.find(r => r.id === 'hall').area,
       nLen: r1(n.to - n.from) },   // 2026-12-10：只有北牆改頂部玻璃帶，西牆與木門不動（不再匯出西牆欄位）
     bed1Devices: B1_WALL_DEVICES.map(d => { const mv = b1DeviceMove(d); return { name: d.name, kind: d.kind, h: d.h, moved: mv.moved, redo: mv.redo, shift: mv.to === null ? 0 : Math.round(mv.to - d.at) }; }),
     tvNorth: living.swap,
-    tvWall: { tvCx: Math.round(TV.cx - hi('livW')), ctv: LIVING_N_OUTLETS[1].at, power: [LIVING_N_OUTLETS[0].at, LIVING_N_OUTLETS[3].at] },
+    tvWall: { tvCx: Math.round(TV.cx - hi('livW')), ctv: LIVING_N_OUTLETS[1].at, power: [LIVING_N_OUTLETS[0].at, LIVING_N_OUTLETS[3].at], center: TV.center },
     layout: document.getElementById('sel-layout').value,
     entry: { front: r1(E.split - E.fx0), back: r1(E.bx1 - E.split), fd: E.fd, bd: E.bd, niche: E.niche[1] - E.niche[0], lift: E.lift,
       bench: entryFront === 'bench', seatH: ENTRY_BENCH.seatH, hookH: ENTRY_BENCH.hookH, upperZ0: ENTRY_BENCH.upperZ0, upperD: ENTRY_BENCH.upperD },
@@ -3652,7 +3653,7 @@ const CHECKS = [
   { id: 'ceil', text: `室內淨高 ${WALL_H} cm（2026-11 現場實測客廳）`, note: '全室天花板、吊櫃、衣櫃高度都以此為準；其他房間若不同再告訴我' },
   { id: 'ceil-kitchen', text: `廚房降板天花 ${CEIL.kitchen} cm`, note: '常見值；包排油煙管，影響廚房崁燈與吊櫃' },
   { id: 'ceil-bath', text: `浴室降板天花 客浴 ${CEIL.gbath}、主浴 ${CEIL.mbath} cm`, note: '常見值；包暖風機與排風管' },
-  { id: 'beam', text: `樑底離地 ${BEAM_BOTTOM} cm（樑深暫定 ${WALL_H - BEAM_BOTTOM}）`, note: '影響電視牆吊櫃、洞洞板上緣；配電箱照片換算餐廳西側縱樑的樑底約 240～260，比暫定值低；要看結構圖或現場量' },
+  { id: 'beam', text: `樑底離地 ${BEAM_BOTTOM} cm（樑深暫定 ${WALL_H - BEAM_BOTTOM}）`, note: '影響電視牆吊櫃、洞洞板上緣，也決定臥室一北牆玻璃帶頂與木作實牆高（實牆頂 = 樑底 − 45）；配電箱照片換算餐廳西側縱樑的樑底約 240～260，比暫定值低；要看結構圖或現場量' },
   { id: 'beam-east', text: `東側大樑（DWG 樑線 x 793.1～858.1、寬 65）：客廳內凸出 ${Math.round(lo('livE') - 793.1)} cm、臥室一內整支 65 cm，距臥室一東牆面 ${Math.round(lo('b1E') - 858.1)} cm`, note: '樑深暫定；影響吊櫃東端與臥室一平釘天花收邊，現場確認樑是否凸出與樑底高度' },
   { id: 'slab', text: `樓板厚 ${SLAB_T} cm`, note: '只影響牆頂外觀' },
   { id: 'canopy', text: `陽台弧形天花板厚 ${CANOPY.t + CANOPY.drop} cm（底面離地 ${WALL_H - CANOPY.drop}）`, note: '暫定值；客廳 VAF 的排風管藏在裡面、外面只看到出風格柵，底面若高於風管底（約 315）風管會露出' },
@@ -3667,9 +3668,9 @@ const CHECKS = [
   { id: 'pipes', text: `天花板明管：廚房到臥室一 2 支、主浴到主臥 1 支，白色約 ø15、管中心離地 ${PIPE_Z}；位置依 DWG 風管圖層：廚房 VAF 排風管 y 582.2、抽油煙機排風管 y 627.1（兩支相距 45 cm）、主浴排風管 y 721.1；廚房 VAF 與主浴排風管穿東外牆到側廊／露台天花板的方形格柵，抽油煙機排風管到小弧形天花板東立面的魚眼罩（DWG）`, note: `煙囪頂到天花板的直立段穿過廚房降板天花；臥室一平頂燈 h 距 VAF 排風管中心約 ${Math.round(Math.abs(582.2 - 564.8))} cm，燈具尺寸要配合；照片中兩支管在大樑前以彎頭收尾，推測彎頭後接較低的套管，請現場確認` },
   { id: 'mb-box', text: `主臥沿北牆包管：寬 ${Math.round(MB_BOX.y1 - hi('kS'))}、高 ${WALL_H - MB_BOX.z0}（底面離地 ${MB_BOX.z0}），包住主浴排風管（管底 ${PIPE_Z - PIPE_R}）；門內走道（約 ${Math.round(lo('b1W') - hi('kE'))} × ${Math.round(hi('kS') - hi('mDoor'))}）天花板一併平釘到 ${MB_BOX.z0}，藏橫過的抽油煙機排風管`, note: '只包有效範圍、不降主臥主要天花板；實測管底若更低要加高；可順便做層板間接照明' },
   { id: 'b1-ceil', text: `臥室一與走道平釘天花底面離地 ${B1_FLAT}（管底 ${PIPE_Z - PIPE_R} 扣角材與板材約 10 cm）`, note: `實測管底若更低，天花板要再降；平頂燈 h、m 出線改接嵌燈；大樑底若接近 ${B1_FLAT} 可與天花板切齊；從餐廳看過去是廚房 ${CEIL.kitchen}、走道與臥室一 ${B1_FLAT} 的階梯` },
-  { id: 'b1-knee', text: `臥室一北牆改頂部玻璃帶時整面拆除、下方重做木作實牆（厚同原牆約 ${WL.kN.t} cm、雙面封板），實牆頂 = 天花板 − ${GLASS_BAND}（平釘 ${B1_FLAT} 時 ${B1_FLAT - GLASS_BAND}、露明 ${WALL_H} 時 ${WALL_H - GLASS_BAND}）；西牆走道段與臥室一木門維持原狀、門上方實牆`, note: `牆內 ${B1_WALL_DEVICES.filter(d => d.wall === 'b1n').length} 組插座原位重新安裝（實牆頂低於 ${Math.max(...B1_WALL_DEVICES.filter(d => d.wall === 'b1n').map(d => d.h + devHalf(d).h + DEV_CLEAR))} cm 時改為另找位置），配線從樓板或鄰牆接回原迴路（含電視用緊急供電 ET）；待裁示：原牆若可只切除頂部 ${GLASS_BAND} cm 裝玻璃（結構與施工允許）就不必整面拆除、費用大減；請設計師確認原牆構造與拆除範圍` },
+  { id: 'b1-knee', text: `臥室一北牆改頂部玻璃帶時整面拆除、下方重做木作實牆（厚同原牆約 ${WL.kN.t} cm、雙面封板），玻璃帶頂 = 樑底（結構樑不能切）、實牆頂 = 樑底 − ${GLASS_BAND}（樑底暫定 ${BEAM_BOTTOM} → ${BEAM_BOTTOM - GLASS_BAND}，現場量到樑底後跟著變，與天花板平釘或露明無關）；西牆走道段與臥室一木門維持原狀、門上方實牆`, note: `牆內 ${B1_WALL_DEVICES.filter(d => d.wall === 'b1n').length} 組插座原位重新安裝（實牆頂低於 ${Math.max(...B1_WALL_DEVICES.filter(d => d.wall === 'b1n').map(d => d.h + devHalf(d).h + DEV_CLEAR))} cm 時改為另找位置），配線從樓板或鄰牆接回原迴路（含電視用緊急供電 ET）；待裁示：原牆若可只切除頂部 ${GLASS_BAND} cm 裝玻璃（結構與施工允許）就不必整面拆除、費用大減；請設計師確認原牆構造與拆除範圍` },
   { id: 'pendant', text: `餐廳吊燈吊點（餐桌中線上方、距北牆內面 ${Math.round(PENDANT.y - hi('dinN'))} cm）：${PENDANT.method === 'swag' ? '天花板可鎖膨脹螺絲掛鉤' : '出線延伸到吊點的配線方式（表面配線槽或打鑿埋管）'}；${PENDANT.name} 電線 ${PENDANT.cord} cm，淨高 ${WALL_H} 時燈罩底約離地 ${PENDANT.bottom}`, note: `離桌面約 ${PENDANT.bottom - DINING.h} cm，目標 ${PENDANT.target}${PENDANT.bottom > PENDANT.target ? '，想更低要請水電加長電線' : ''}；淨高較低時燈會更低，可縮短電線；燈罩高 ${PENDANT.shadeH} cm（官網）` },
-  { id: 'tv', text: `電視中心離地 ${TV.center} cm、電視背後出線 FL+90`, note: '依觀看距離與坐姿眼高推算' },
+  { id: 'tv', text: `電視中心離地 ${TV.center} cm、電視背後出線 FL+90；電視壁掛在臥室一北牆隔間牆上（內定，沙發靠客廳北側結構牆）`, note: '依觀看距離與坐姿眼高推算；北牆重做木作實牆時電視範圍牆內加夾板補強，壁掛架鎖在補強板上' },
   { id: 'milsbo', text: 'MILSBO 實際寬度：官網 73 cm、3D 模型 81.5 cm', note: '影響電視櫃左側到牆的距離' },
   { id: 'sofa', text: `STOCKHOLM 沙發深度：官網 88 cm、3D 模型約 94 cm；西端凸出臥室一牆角約 ${Math.round(lo('b1W') - SOFA.x0)} cm`, note: '影響咖啡桌走道與走道入口寬度' },
   { id: 'dwg', text: '平面定義已依客戶單元圖 DWG（公分、1:1）重建：牆、門窗、柱、風管直接取圖面值', note: '燈具、插座、樑、陽台等原本從 PDF 量的項目以 x×0.952、y×0.951 校正後保留，與現場仍可能有 1～3 cm 差異；原 PDF 換算整體偏大約 5%，已修正' },
