@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
 date: 2026-12-11
-version: 2.3.3
+version: 2.3.4
 ---
 
 # 系統架構
@@ -77,13 +77,13 @@ flowchart TD
 | PARAPETS / PLANTERS / SHAFTS / CANOPY | 女兒牆、花台、管道間與柱、陽台弧形天花板（頂面齊樓板頂，底面低於室內天花板 drop，藏 VAF 排風管） |
 | ROOMS / FLOOR_PATCHES | 房間地板矩形、材質、尺寸與面積；牆下補片與門檻 |
 | PARTS / GLASS_BAND / glassTop / waistOf | 臥室一北牆可切換頂部玻璃帶的牆段；玻璃帶頂 = 樑底（BEAM_BOTTOM）與臥室一天花板取較低者、高度預設 45（0～樑底 − 40、5 的倍數）、實牆頂 = 玻璃帶頂 − 玻璃帶（西牆與木門不在內） |
-| SHOWCASE / caseOn / caseMinBand / caseGlassH / caseDoorH / caseEndGap / caseLen / caseChannel / caseEndD / caseDoorW | 樑下展示櫃（預設開啟，partition.showcase）：客廳側上下槽外面 y = 落地窗開口南緣 OP.livDoor[1]（牆面外 20、櫃深 30）、長 235（東端留 10 不貼落地窗牆，與西端對稱，留空處木作柱到樑底）、客廳側固定玻璃單片膠合（panes 1，panelsOf 在展示櫃時回 1）、木作底板厚 4、兩端玻璃側板厚 0.8（endMat glass，同客廳側玻璃，深 caseEndD = 櫃深 − 槽深：無框 26.5、有框 25）從客廳側槽／框後面（caseChannel：無框 3.5、有框 5）一路到書房側推拉門、書房側 2 片推拉玻璃門在兩側板之間（門口淨長 233.4、每片 caseDoorW 119.7，上下軌 3.5、重疊 6）；玻璃帶 ≥ 15 才成立，否則以純玻璃帶畫；匯出 bed1.showcase（v 9） |
+| SHOWCASE / caseOn / caseMinBand / caseGlassH / caseDoorH / caseEndGap / caseLen / caseChannel / caseEndD / caseDoorW | 樑下展示櫃（預設開啟，partition.showcase）：客廳側上下槽外面 y = 落地窗開口南緣 OP.livDoor[1]（牆面外 20、櫃深 30）、長 235（東端留 10 不貼落地窗牆，與西端對稱，留空處原牆不切、到樑底（第 15 輪：北牆只切割頂部開口、下方牆體保留））、客廳側固定玻璃單片膠合（panes 1，panelsOf 在展示櫃時回 1）、木作底板厚 4、兩端玻璃側板厚 0.8（endMat glass，同客廳側玻璃，深 caseEndD = 櫃深 − 槽深：無框 26.5、有框 25）從客廳側槽／框後面（caseChannel：無框 3.5、有框 5）一路到書房側推拉門、書房側 2 片推拉玻璃門在兩側板之間（門口淨長 233.4、每片 caseDoorW 119.7，上下軌 3.5、重疊 6）；玻璃帶 ≥ 15 才成立，否則以純玻璃帶畫；匯出 bed1.showcase（v 10） |
 | living / LIVING_AXIS / PART_CENTER / TV.cx | 電視位置：壁掛隔間牆時電視、電視櫃、沙發、咖啡桌對齊隔間牆客廳面中點 695.6（走道轉角到東外牆面），靠北牆時用客廳中軸 656.9；MILSBO 玻璃門櫃內定不放（living.vitrine） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
 | LIGHTS / PENDANT | 客戶單元圖的燈具位置與類型（平頂燈、崁燈、壁燈、景觀燈、出線口）；餐廳吊燈（IKEA VÄXJÖ）的吊點、尺寸、電線長度、吊法（掛鉤繞線或出線延伸）與原出線口 |
-| LIVING_N_OUTLETS / SOUTH_OUTLETS / KITCHEN_WALL_DEVICES / B1_WALL_DEVICES / MB_WALL_DEVICES | 牆上原有的開關插座；依擺法判斷是否移位（原位上色、新位置綠色）或原位重新安裝（上色＋綠框，臥室一北牆整面重做時） |
+| LIVING_N_OUTLETS / SOUTH_OUTLETS / KITCHEN_WALL_DEVICES / B1_WALL_DEVICES / MB_WALL_DEVICES | 牆上原有的開關插座；依擺法判斷是否移位（原位上色、新位置綠色）；臥室一北牆只切割頂部、下方牆體保留，牆內插座原位不動（2.3.4 起不再有原位重新安裝的綠框） |
 | CHECKS | 待確認數值清單（勾選狀態存 localStorage，鍵 CHECKS_KEY） |
 | CARPCAB / ENTRY_CAB / ENTRY_BENCH / PEGBOARD / DIST_BOX | 木作吊櫃、玄關櫃（前段穿鞋椅或原鞋櫃，面板切換）、洞洞板、餐廳北牆配電箱（上電力分電箱＋下宅內配線箱，尺寸依照片換算）與木作包板 |
 | DOORS / SLIDERS / DIN_DOOR | 平開門片（鉸鏈、開啟方向）與橫拉門片，室內漫遊時自動開關；後陽台鋁門的門檻與框頂高（照片換算） |
