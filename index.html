@@ -2393,11 +2393,13 @@ const ENTRY_CAB = { wall: lo('entS'), fx0: hi('entW') + 3.1, split: 126.6, bx1: 
 //   座面離地 seatH（橡木，厚 seatT）、座下左右兩個抽屜（lift 以上到座面下）、底部懸空 lift 放常穿的鞋（LED 同原方案）
 //   吊桿（2026-12-11 決定，取代掛鉤板）：rods 支壁掛側拉吊桿離地 rodH（2026-12-11 由掛鉤板的 150 抬高到 160，使用者只說「高一點」→ 暫定；上櫃底 170 不動，桿頂到上櫃底要留衣架鉤套進桿的空間）、各長 rodLen（= 前段深 − 壁掛座 2），由南牆朝客浴方向（北）伸出、衣服面向客浴；
 //     前段長（split − fx0 = 95.4）平分給每支（47.7，使用者：每件衣服約 50），桿中心在各自分段的中央；薄上櫃：深 upperD、離地 upperZ0 到天花板（換季小物），底部 LED 照座面
-const ENTRY_BENCH = { seatH: 45, seatT: 3, rodH: 160, rods: 2, rodLen: ENTRY_CAB.fd - 2, upperZ0: 170, upperD: 30 };   // rodLen = 前段深 − 壁掛座 2（桿尖齊櫃面）
+const ENTRY_ROD_MOUNT = 2;         // 吊桿壁掛座深（cm）；估價清單的 ENTRY_ROD_MOUNT 須與此相同（rodLen === r1(fd − 壁掛座)）
+const ENTRY_BENCH = { seatH: 45, seatT: 3, rodH: 160, rods: 2, rodLen: ENTRY_CAB.fd - ENTRY_ROD_MOUNT, upperZ0: 170, upperD: 30 };   // rodLen = 前段深 − 壁掛座（桿尖齊櫃面）
 const entryRodPitch = () => (ENTRY_CAB.split - ENTRY_CAB.fx0) / ENTRY_BENCH.rods;                           // 每支吊桿分到的前段長度
 const entryRodX = i => ENTRY_CAB.fx0 + entryRodPitch() * (i + 0.5);                                         // 第 i 支吊桿中心 x
 let entryFront = 'bench';          // bench = 穿鞋椅方案、cabinet = 原鞋櫃方案
 let checksRendered = false;        // 待確認清單是否已畫過（切換玄關方案時重畫，見 renderChecks）
+let checksDone = null;             // 待確認清單的勾選狀態（模組層為準，localStorage 只是持久化；重畫不重讀）
 // 上櫃與下櫃層板橫跨整個櫃寬；只有中櫃（hangBottom～hangTop）有中隔板：吊掛區＋層板區
 // 下櫃 5 層、上櫃 4 層放鞋（鞋尖朝內、鞋跟朝外），層板橫跨整個櫃寬；中櫃 hangBottom～hangTop 有中隔板
 const ENTRY_BACK = { hang: true, hangW: 60, hangTop: 240, hangBottom: 100, shoeLevels: [1.8, 20, 40, 60, 80, 240, 262, 285, 307], fullShelves: [20, 40, 60, 80, 100, 240, 262, 285, 307], midShelves: [147, 194], handles: [85, 165, 255] };   // 兩區門片同高分割，把手同高
@@ -2473,11 +2475,11 @@ function buildEntryFront() {
     const coatCols = [[0x6f7f8c, 0x55636e], [0x8c7a6a, 0x6b5a4c]];
     for (let i = 0; i < B.rods; i++) {
       const cx = entryRodX(i);
-      box(cx - 2, cx + 2, E.wall - 2, E.wall, B.rodH - 2, B.rodH + 2, mat.steel, mat.steel, g);                 // 壁掛座
-      box(cx - 1, cx + 1, E.wall - 2 - B.rodLen, E.wall - 2, B.rodH - 1, B.rodH + 1, mat.steel, mat.steel, g);  // 吊桿（朝北伸出到座面前緣）
+      box(cx - 2, cx + 2, E.wall - ENTRY_ROD_MOUNT, E.wall, B.rodH - 2, B.rodH + 2, mat.steel, mat.steel, g);   // 壁掛座
+      box(cx - 1, cx + 1, E.wall - ENTRY_ROD_MOUNT - B.rodLen, E.wall - ENTRY_ROD_MOUNT, B.rodH - 1, B.rodH + 1, mat.steel, mat.steel, g);  // 吊桿（朝北伸出到座面前緣）
       const coat = new THREE.MeshStandardMaterial({ color: coatCols[i % coatCols.length][0], roughness: 0.95 });
       const collar = new THREE.MeshStandardMaterial({ color: coatCols[i % coatCols.length][1], roughness: 0.95 });
-      const hy = E.wall - 2 - B.rodLen / 2, y0 = hy - 3, y1 = hy + 3, hookTop = B.rodH + 1, sh = hookTop - 12;   // 衣架在桿中段、鉤頂 = 桿頂（同後段原方案）；sh：肩線高度
+      const hy = E.wall - ENTRY_ROD_MOUNT - B.rodLen / 2, y0 = hy - 3, y1 = hy + 3, hookTop = B.rodH + 1, sh = hookTop - 12;   // 衣架在桿中段、鉤頂 = 桿頂（同後段原方案）；sh：肩線高度
       box(cx - 0.4, cx + 0.4, hy - 0.4, hy + 0.4, sh + 1, hookTop, mat.steel, mat.steel, g);                  // 衣架鉤
       box(cx - 21, cx + 21, hy - 0.6, hy + 0.6, sh - 1, sh + 1, mat.steel, mat.steel, g);                      // 衣架
       box(cx - 6, cx + 6, y0 - 0.5, y1 + 0.5, sh - 2, sh + 3, collar, collar, g);                              // 領口
@@ -2597,7 +2599,7 @@ function buildEntryBack() {
   const pull = new THREE.MeshStandardMaterial({ color: 0x8c8f91, roughness: 0.35, metalness: 0.5 });
   const by0 = E.wall - E.bd, x0 = E.split, x1 = E.bx1, H = E.bh;
   const hang = B.hang !== false;                                     // 原方案有吊掛區＋中隔板；中空層方案（2026-12-11）整寬鞋層板、無吊掛
-  if (hang && !(Array.isArray(B.midShelves) && B.hangW > 0)) throw new Error(MSG_ENTRY_BACK_CFG);   // hang 是唯一開關：形狀不對就擋，不讓後面出 raw TypeError
+  if (hang && !(Number.isFinite(B.hangW) && B.hangW > 0 && Array.isArray(B.midShelves) && B.midShelves.every(Number.isFinite))) throw new Error(MSG_ENTRY_BACK_CFG);   // hang 是唯一開關：形狀不對就擋，不讓後面出 raw TypeError
   const ax0 = x0 + T, ax1 = hang ? ax0 + B.hangW : ax0, dx0 = ax1, dx1 = hang ? ax1 + T : ax1, bx0 = dx1, bx1 = x1 - T;   // 吊掛區 / 中隔板 / 層板區（無吊掛時 ax1 = dx1 = ax0）
   const iy0 = by0 + T;                                               // 門片後方
   // 櫃體（側板、頂板、底板、背板、中隔板）。中空層方案（2026-12-11）：中空帶兩側不封板——櫃體分成落地的下櫃（側板到檯面底 87）與掛牆的上吊櫃（側板從底板頂 137 起），中間靠背板與南牆相連（背板保留，是否露出南牆本體待裁示）
@@ -3826,8 +3828,8 @@ function quoteMeasure() {
     vitrine: vitrineOn(),      // 放 MILSBO 玻璃門櫃（2026-12-11 起內定不放；放不下時一律 false，估價清單另驗 vitrine ⇒ tvNorth）
     tvWall: { tvCx: Math.round(TV.cx - hi('livW')), ctv: LIVING_N_OUTLETS[1].at, power: [LIVING_N_OUTLETS[0].at, LIVING_N_OUTLETS[3].at], center: TV.center },
     layout: document.getElementById('sel-layout').value,
-    entry: { front: r1(E.split - E.fx0), back: r1(E.bx1 - E.split), fd: E.fd, bd: E.bd, niche: E.niche[1] - E.niche[0], lift: E.lift,
-      bench: entryFront === 'bench', seatH: ENTRY_BENCH.seatH, rodH: ENTRY_BENCH.rodH, rods: ENTRY_BENCH.rods, rodLen: ENTRY_BENCH.rodLen, rodPitch: r1(r1(E.split - E.fx0) / ENTRY_BENCH.rods), upperZ0: ENTRY_BENCH.upperZ0, upperD: ENTRY_BENCH.upperD, backHang: entryBackCfg().hang !== false,   // 第 18 輪：吊桿取代掛鉤板；後段中空層方案無吊掛
+    entry: { front: r1(E.split - E.fx0), back: r1(E.bx1 - E.split), fd: r1(E.fd), bd: E.bd, niche: E.niche[1] - E.niche[0], lift: E.lift,
+      bench: entryFront === 'bench', seatH: ENTRY_BENCH.seatH, rodH: ENTRY_BENCH.rodH, rods: ENTRY_BENCH.rods, rodLen: r1(ENTRY_BENCH.rodLen), rodPitch: r1(r1(E.split - E.fx0) / ENTRY_BENCH.rods), upperZ0: ENTRY_BENCH.upperZ0, upperD: ENTRY_BENCH.upperD, backHang: entryBackCfg().hang !== false,   // 第 18 輪：吊桿取代掛鉤板；後段中空層方案無吊掛
       backNiche: entryBack === 'niche', backNicheZ: ENTRY_BACK_NICHE.niche[0], backNicheH: ENTRY_BACK_NICHE.niche[1] - ENTRY_BACK_NICHE.niche[0], backDrawerZ: ENTRY_BACK_NICHE.drawerRow[0], backDrawerH: ENTRY_BACK_NICHE.drawerRow[1] - ENTRY_BACK_NICHE.drawerRow[0], backDrawers: ENTRY_BACK_NICHE.drawers, backNicheOpenSides: entryBack === 'niche' },   // 第 17 輪：後段方案；整面封閉時數值仍是設計常數（鍵永遠齊全）；第 19 輪：中空層兩側不封板（closed 時假）
     cabinet: { len: r1(cabLen), d: C.d, h0: BEAM_BOTTOM },
     robeDevices: { fromDoor: Math.round(MB_WALL_DEVICES.at - OP.mbDoor[1]), outletH: MB_WALL_DEVICES.outletH, switchH: MB_WALL_DEVICES.switchH },
@@ -3888,9 +3890,13 @@ const CHECKS = [
   { id: 'docs', text: '向建商或管委會索取水電配置圖、結構圖', note: '確認拆除的牆不是結構牆、樑位與樑深、管線走向' },
 ];
 function renderChecks() {                                           // 第 19 輪：改成函式，切換玄關方案時重畫（文字是 getter，跟著方案變）
-  let done = {};
-  try { done = JSON.parse(localStorage.getItem(CHECKS_KEY) || '{}') || {}; } catch (err) { console.error(MSG_CHECKS_SAVE_FAIL, err); done = {}; }
-  if (typeof done !== 'object' || Array.isArray(done)) done = {};
+  if (!checksDone) {
+    let done = {};
+    try { done = JSON.parse(localStorage.getItem(CHECKS_KEY) || '{}') || {}; } catch (err) { console.error(MSG_CHECKS_SAVE_FAIL, err); done = {}; }
+    if (typeof done !== 'object' || Array.isArray(done)) done = {};
+    checksDone = done;
+  }
+  const done = checksDone;
   const list = document.getElementById('check-list'), title = document.getElementById('check-title');
   list.textContent = '';
   const refresh = () => { title.textContent = `待確認數值（${CHECKS.filter(c => done[c.id] === true).length}／${CHECKS.length}）`; };
