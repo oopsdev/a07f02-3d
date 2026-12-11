@@ -240,6 +240,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
               <option value="none">不放（電視與電視櫃置中）</option>
               <option value="left">放在電視左側（緊貼電視櫃）</option>
             </select>
+            <p class="lnote" id="vitrine-note" hidden></p>
           </div>
         </div>
 
@@ -248,8 +249,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
           <div class="field">
             <label for="sel-kitchen">隔間</label>
             <select id="sel-kitchen">
-              <option value="open">打通（留冰箱與電器櫃牆）</option>
               <option value="orig">原始隔間</option>
+              <option value="open">打通（留冰箱與電器櫃牆）</option>
             </select>
           </div>
         </div>
@@ -1349,9 +1350,9 @@ const PARTS = {
 };
 // frame：none = 無框（超白玻璃、上下銀白色 U 槽、玻璃對接）、black = 黑細框、white = 白框
 const FRAMES = {
-  none:  { name: '無框', desc: '超白玻璃 2 片對接，上下銀白色鋁 U 槽，接縫用透明膠' },
-  black: { name: '黑細框', desc: '黑色鋁框' },
-  white: { name: '白框', desc: '白色鋁框，與牆面同色' },
+  none:  { name: '無框', desc: '超白玻璃 2 片對接，上下銀白色鋁 U 槽，接縫用透明膠', caseDesc: '單片超白玻璃，上下銀白色鋁 U 槽，膠合固定、無對接縫' },
+  black: { name: '黑細框', desc: '黑色鋁框', caseDesc: '黑色鋁框、單片玻璃' },
+  white: { name: '白框', desc: '白色鋁框，與牆面同色', caseDesc: '白色鋁框（與牆面同色）、單片玻璃' },
 };
 const partition = { mode: 'glass', band: GLASS_BAND, frame: 'none' };   // 預設：實牆＋頂部玻璃帶
 const glassTop = () => Math.min(BEAM_BOTTOM, b1Top());                   // 玻璃帶上緣 = 樑底（結構樑不能切；現場量到樑底後改 BEAM_BOTTOM）；樑底若高於臥室一天花板則停在天花板
@@ -1364,8 +1365,9 @@ partition.showcase = true;       // 預設做樑下展示櫃；false = 單純玻
 const SHOWCASE = {
   front: OP.livDoor[1],   // 客廳側玻璃面 y：落地窗開口南緣 458.6（DWG），也是廚房／臥室一北側樑的客廳側面；牆面 lo('kN') 478.6 往前 20
   bottomT: 4,             // 木作底板厚（常見值）
-  endT: 2,                // 西端木作側板厚（只封伸出段；牆厚段的西端是臥室一西牆）
+  endT: 2,                // 兩端木作側板厚（從客廳側槽／框後面一路到書房側推拉門，2026-12-11 決定）
   doors: 2,               // 書房側推拉玻璃門片數（兩片、兩軌）
+  panes: 1,               // 客廳側固定玻璃片數：單片膠合、無對接縫（2026-12-11 決定）
   overlap: 6,             // 兩片門中間重疊
   trackTop: 2, trackBot: 1.5, doorT: 0.8,   // 上軌、下軌高，門片厚
   minDoor: 5,             // 推拉門片最矮高度：玻璃帶放不下「底板 + 上下軌 + 門片」就不做展示櫃（以純玻璃帶畫、匯出 on 為假）
@@ -1379,6 +1381,8 @@ const caseGlassH = () => Math.max(0, partition.band - SHOWCASE.bottomT);   // �
 const caseDoorH = () => Math.max(0, caseGlassH() - caseTracks());          // 推拉門片高（扣上下軌）
 const caseEndGap = () => PARTS.b1n.from - lo('b1W');                       // 展示櫃東端留空 10：不貼客廳東外牆（落地窗牆），與西端（實牆到走道轉角）相同；留空處是木作柱到樑底（2026-12-11 決定）
 const caseLen = () => PARTS.b1n.to - PARTS.b1n.from - caseEndGap();        // 展示櫃長 235
+const caseChannel = () => partition.frame === 'none' ? 3.5 : 5;            // 客廳側上下槽（無框 U 槽 3.5）或框（5）的深度：外面齊 SHOWCASE.front
+const caseDoorW = () => (caseLen() - 2 * SHOWCASE.endT) / SHOWCASE.doors + SHOWCASE.overlap / 2;   // 推拉門每片寬：門口淨長（展示櫃長扣兩端側板）÷ 片數 ＋ 重疊的一半 = 118.5
 // 長虹玻璃：直向圓弧紋路，紋距約 2 cm，半透光
 const reededTex = (() => {
   const c = document.createElement('canvas');
@@ -1404,7 +1408,7 @@ function reededMat(len) {
   }
   return reededCache.get(key);
 }
-const panelsOf = p => partition.frame === 'none' ? Math.min(p.panels, 2) : p.panels;
+const panelsOf = p => caseOn() ? SHOWCASE.panes : partition.frame === 'none' ? Math.min(p.panels, 2) : p.panels;   // 展示櫃：客廳側固定玻璃單片（2026-12-11 決定）；純玻璃帶：無框 2 片對接、有框 4 片
 function partitionWall(w) {
   const p = PARTS[w.id];
   if (!p || partition.mode !== 'glass') return w;
@@ -1413,26 +1417,26 @@ function partitionWall(w) {
   const glassMat = partition.glassType === 'reeded' ? reededMat(p.to - p.from) : partition.frame === 'none' ? mat.clear : mat.glass;
   return { ...w, open: [{ from: p.from, to: caseOn() ? p.to - caseEndGap() : p.to, sill, head, glass: !caseOn(), glassMat }] };   // 展示櫃：牆內只留開口（東端留 caseEndGap 的木作柱到樑底，與西端對稱），玻璃改畫在櫃前面（buildPartitionFrame）
 }
-const partGlassMat = p => partition.glassType === 'reeded' ? reededMat(p.to - p.from) : partition.frame === 'none' ? mat.clear : mat.glass;
+const partGlassMat = (p, len = p.to - p.from) => partition.glassType === 'reeded' ? reededMat(len) : partition.frame === 'none' ? mat.clear : mat.glass;   // len：該片玻璃的實際長度（長虹紋距 2 cm 才對）
 const partTrackMat = () => partition.frame === 'none' ? mat.silver : partition.frame === 'white' ? mat.frameWhite : mat.rail;
 // 樑下展示櫃的木作：底板（從牆的臥室一面到落地窗開口南緣，含伸出段）與西端側板；只畫到剖切面
 function buildShowcaseBox(p, cut, wa, top, group) {
-  const y0 = SHOWCASE.front, back = p.fixed + p.t / 2, face = p.fixed - p.t / 2, bt = Math.min(wa + SHOWCASE.bottomT, cut), xe = p.to - caseEndGap();
+  const y0 = SHOWCASE.front, back = p.fixed + p.t / 2, bt = Math.min(wa + SHOWCASE.bottomT, cut), xe = p.to - caseEndGap();
   box(p.from, xe, y0, back, wa, bt, mat.oak, mat.oak, group);                                        // 木作底板（深 caseDepth，坐在實牆頂；東端留空）
-  if (bt < top) for (const x of [p.from, xe - SHOWCASE.endT]) box(x, x + SHOWCASE.endT, y0, face, bt, top, mat.oak, mat.oak, group);   // 兩端側板（只封伸出段；牆厚段兩端是西牆與東端木作柱）
+  if (bt < top) for (const x of [p.from, xe - SHOWCASE.endT]) box(x, x + SHOWCASE.endT, y0 + caseChannel(), back, bt, top, mat.oak, mat.oak, group);   // 兩端側板：從客廳側槽／框後面一路到書房側推拉門（2026-12-11 決定，與客廳側看到的木作柱一致）
 }
-// 臥室一（書房）側兩片推拉玻璃門：上下軌在牆厚範圍內靠臥室一面，西片走前軌（靠櫃內）、東片走後軌，中間重疊
+// 臥室一（書房）側兩片推拉玻璃門：上下軌在牆厚範圍內靠臥室一面、夾在兩端側板之間，西片走前軌（靠櫃內）、東片走後軌，中間重疊
 function buildShowcaseDoors(p, gs, top, cut, gTop, group) {
-  const S = SHOWCASE, back = p.fixed + p.t / 2, xe = p.to - caseEndGap(), tm = partTrackMat(), gm = partGlassMat(p);
+  const S = SHOWCASE, back = p.fixed + p.t / 2, x0 = p.from + S.endT, xe = p.to - caseEndGap() - S.endT, tm = partTrackMat(), gm = partGlassMat(p, caseDoorW());   // 門口淨長 = caseLen − 2·endT（兩端側板之間）；門片用自己的寬算紋路
   const d0 = gs + S.trackBot, d1 = gTop - S.trackTop;                    // 門片下緣、上緣（caseOn 已保證玻璃帶 ≥ caseMinBand，門片至少 minDoor 高）
-  box(p.from, xe, back - 2.6, back - 0.2, gs, Math.min(d0, top), tm, tm, group);                // 下軌
-  if (cut >= gTop) box(p.from, xe, back - 2.6, back - 0.2, d1, gTop, tm, tm, group);           // 上軌
+  box(x0, xe, back - 2.6, back - 0.2, gs, Math.min(d0, top), tm, tm, group);                // 下軌
+  if (cut >= gTop) box(x0, xe, back - 2.6, back - 0.2, d1, gTop, tm, tm, group);           // 上軌
   const dTop = Math.min(d1, top);
   if (dTop <= d0) return;
-  const half = (xe - p.from) / 2 + S.overlap / 2;
+  const half = caseDoorW();                                              // = (xe − x0)/2 + overlap/2
   const lanes = [[back - 2.2, back - 2.2 + S.doorT], [back - 1.2, back - 1.2 + S.doorT]];       // 前軌、後軌
   for (let i = 0; i < 2; i++) {
-    const a = i === 0 ? p.from : xe - half, b = i === 0 ? p.from + half : xe, [y0, y1] = lanes[i];
+    const a = i === 0 ? x0 : xe - half, b = i === 0 ? x0 + half : xe, [y0, y1] = lanes[i];
     box(a, b, y0, y1, d0, dTop, gm, gm, group);
     if (partition.frame !== 'none') for (const e of [a, b - 1.5]) box(e, e + 1.5, y0 - 0.3, y1 + 0.3, d0, dTop, tm, tm, group);   // 有框時門片兩側細框
   }
@@ -1446,7 +1450,7 @@ function buildPartitionFrame(cut, group) {
   for (const p of Object.values(PARTS)) {
     if (wa >= top) continue;                                             // 剖切面低於實牆頂時整段不畫
     // 展示櫃：玻璃面往前到 SHOWCASE.front（上下槽的外面與樑面切齊），玻璃從木作底板上緣起；否則玻璃在牆中心線、從實牆頂起
-    const fixed = showcase ? SHOWCASE.front + (none ? 3.5 : 5) / 2 : p.fixed, gs = showcase ? wa + SHOWCASE.bottomT : wa, to = showcase ? p.to - caseEndGap() : p.to;   // 展示櫃：槽／框的外面齊 SHOWCASE.front（無框 U 槽 3.5、有框 5），東端留空
+    const fixed = showcase ? SHOWCASE.front + caseChannel() / 2 : p.fixed, gs = showcase ? wa + SHOWCASE.bottomT : wa, to = showcase ? p.to - caseEndGap() : p.to;   // 展示櫃：槽／框的外面齊 SHOWCASE.front（無框 U 槽 3.5、有框 5），東端留空
     if (showcase) buildShowcaseBox(p, cut, wa, top, group);
     if (gs >= top) continue;                                             // 剖切面在底板內
     const ch = Math.min(4, (gTop - gs) / 2);                             // 上下槽（框）高：玻璃矮於 8 cm 時各佔一半，不互相重疊
@@ -1456,7 +1460,7 @@ function buildPartitionFrame(cut, group) {
       : box(a, b, y - th / 2, y + th / 2, h0, h1, m, m, group);
     const n = panelsOf(p), step = (to - p.from) / n;
     if (showcase) {
-      bar(p.from, to, gs, top, 0.8, partGlassMat(p));                 // 客廳側固定玻璃（取代牆內的玻璃）
+      bar(p.from, to, gs, top, 0.8, partGlassMat(p, to - p.from));    // 客廳側固定玻璃（單片、取代牆內的玻璃）
       buildShowcaseDoors(p, gs, top, cut, gTop, group);
     } else if (none) {
       bar(p.from, to, wa, Math.min(wa + 0.6, top), p.t + 0.4, mat.silver);   // 實牆頂銀白收邊（蓋住牆頂剖面色）
@@ -1479,7 +1483,7 @@ function buildPartitionFrame(cut, group) {
     if (showcase && cut >= gTop) {                                       // 標籤（dyn 重建時連同 CSS2D 元素一起清掉）
       const el = document.createElement('div');
       el.className = 'lbl';
-      el.innerHTML = `樑下展示櫃（臥室一北牆頂）<small>長 ${Math.round(caseLen())} · 深 ${Math.round(caseDepth())} · 高 ${partition.band} · 木作底板 · 書房側推拉門</small>`;
+      el.innerHTML = `樑下展示櫃（臥室一北牆頂）<small>長 ${Math.round(caseLen())} · 深 ${Math.round(caseDepth())} · 高 ${partition.band} · 木作底板 · 單片玻璃 · 書房側推拉門</small>`;
       const o = new CSS2DObject(el);
       const [px, pz] = P((p.from + to) / 2, SHOWCASE.front + 8); o.position.set(px, M(gTop + 12), pz);
       group.add(o);
@@ -1508,6 +1512,11 @@ const SOFA = { get x0() { return TV.cx - 105.5; }, get x1() { return TV.cx + 105
 const BENCH = { w: 180, d: 42, h: 39 };
 // IKEA MILSBO 玻璃門櫃（白色）：73 × 42 × 175，強化玻璃門與 3 片玻璃層板；放在「面對電視的左邊」，緊貼電視櫃（間隔 0）
 const VITRINE = { w: 73, d: 42, h: 175, gap: 0 };
+// MILSBO 放得下嗎：電視壁掛隔間牆（人面向南）放在電視櫃東側、不得超過客廳東外牆面；電視靠北牆（面向北）放在西側、不得超過客廳西牆面。
+// 電視置中於隔間牆（2026-12-11）後電視櫃東側只剩 37.5 cm，放不下 73 → 不畫、不匯出、面板停用該選項（第 12 輪紅隊 F1）
+const vitrineRoom = () => living.swap ? TV.cx - BENCH.w / 2 - VITRINE.gap - hi('livW') : lo('livE') - (TV.cx + BENCH.w / 2 + VITRINE.gap);
+const vitrineFits = () => vitrineRoom() >= VITRINE.w;
+const vitrineOn = () => living.vitrine && vitrineFits();
 // 木作吊櫃（白色、按壓式門片無把手）：客廳北側結構牆牆到牆做滿（客廳東西牆面之間），一路做到天花板，
 // 櫃內包覆上方管線；櫃底切齊樑的下緣（BEAM_BOTTOM），門片依各段寬度平均分割，每片約 60 cm
 // 遇到凸出室內的樑（東側大樑）時，櫃子做到樑的側面為止，樑下不再做櫃
@@ -1563,8 +1572,8 @@ function buildTV() {
       box(TV.cx - B.w / 2 + 0.5, TV.cx + B.w / 2 - 0.5, bf, bf + 1.6, 1, B.h - 1, tvMat.walnut, tvMat.walnut, g); // Lappviken 門板
     }
   }
-  if (living.vitrine) {
-    // MILSBO 玻璃門櫃（2026-12-11 決定內定不放，可從面板放回）：面對電視的左邊。電視在隔間牆（人面向南）→ 左邊是東；電視在結構牆（人面向北）→ 左邊是西
+  if (vitrineOn()) {
+    // MILSBO 玻璃門櫃（2026-12-11 決定內定不放，可從面板放回；放不下時 vitrineOn 為假）：面對電視的左邊。電視在隔間牆（人面向南）→ 左邊是東；電視在結構牆（人面向北）→ 左邊是西
     const V = VITRINE, B = BENCH;
     const vx0 = swap ? TV.cx - B.w / 2 - V.gap - V.w : TV.cx + B.w / 2 + V.gap, vx1 = vx0 + V.w;
     const vf = TV.wallFace - V.d, vb = TV.wallFace, wm = tvMat.vitrine, gl = mat.clear;
@@ -1704,9 +1713,13 @@ function buildTV() {
         (partition.mode === 'glass' && waistOf() < 120 ? `<li>沙發靠背高 80 cm，${waistOf() >= 80 ? '低於' : '高於'}實牆頂 ${waistOf()} cm${waistOf() >= 80 ? '，從臥室一看出去不會被沙發擋到' : '，沙發靠背會露在玻璃前'}。</li>` : '')
       : glass
         ? `<li>上方為${caseOn() ? `展示櫃（底板離地 ${waistOf()}）` : '玻璃'}、實牆太低無法壁掛，以電視原廠雙腳（腳高約 ${TV.foot} cm，左右各內縮 ${TV.footInset} cm）直接立在 IKEA BESTÅ 電視櫃（180 × 42 × 39，白色/胡桃木紋門板）上。</li>`
-        : `<li>沙發靠北側結構牆，沙發上方做木作吊櫃（牆到牆，高度：${BEAM_BOTTOM}～${WALL_H} 公分，櫃底切齊樑的下緣、到頂包覆管線）。</li><li>壁掛於電視牆（臥室一北牆${partition.mode === 'glass' && partition.band > 0 ? `；重做的木作實牆高 ${waistOf()}，電視範圍牆內加夾板補強、壁掛架鎖在補強板上` : ''}${caseOn() ? `；上方樑下展示櫃底板離地 ${waistOf()}、伸出牆面 ${Math.round(caseOverhang())} cm，離電視上緣 ${Math.round(waistOf() - h1)} cm` : ''}），中心對齊隔間牆中點（走道轉角到東外牆面的中間，距客廳西牆約 ${Math.round(TV.cx - hi('livW'))} cm；沙發與咖啡桌同軸${living.vitrine ? '' : '；MILSBO 玻璃門櫃先不放'}），下方放 IKEA BESTÅ 電視櫃（180 × 42 × 39，櫃面到電視下緣約 ${Math.round(h0 - BENCH.h)} cm）。原電視與網路插座（FL+30 cm）會被電視櫃擋住，建議重拉線路時改到電視背後約 FL+90 cm。</li>`);
+        : `<li>沙發靠北側結構牆，沙發上方做木作吊櫃（牆到牆，高度：${BEAM_BOTTOM}～${WALL_H} 公分，櫃底切齊樑的下緣、到頂包覆管線）。</li><li>壁掛於電視牆（臥室一北牆${partition.mode === 'glass' && partition.band > 0 ? `；重做的木作實牆高 ${waistOf()}，電視範圍牆內加夾板補強、壁掛架鎖在補強板上` : ''}${caseOn() ? `；上方樑下展示櫃底板離地 ${waistOf()}、伸出牆面 ${Math.round(caseOverhang())} cm，離電視上緣 ${Math.round(waistOf() - h1)} cm` : ''}），中心對齊隔間牆中點（走道轉角到東外牆面的中間，距客廳西牆約 ${Math.round(TV.cx - hi('livW'))} cm；沙發與咖啡桌同軸${vitrineOn() ? '' : living.vitrine ? `；MILSBO 玻璃門櫃放不下（電視櫃東側到東外牆只剩 ${Math.round(vitrineRoom() * 10) / 10} cm，櫃寬 ${VITRINE.w}），先不放` : '；MILSBO 玻璃門櫃先不放'}），下方放 IKEA BESTÅ 電視櫃（180 × 42 × 39，櫃面到電視下緣約 ${Math.round(h0 - BENCH.h)} cm）。原電視與網路插座（FL+30 cm）會被電視櫃擋住，建議重拉線路時改到電視背後約 FL+90 cm。</li>`);
   document.getElementById('sel-living').value = swap ? 'swap' : 'normal';
-  document.getElementById('sel-vitrine').value = living.vitrine ? 'left' : 'none';
+  const vSel = document.getElementById('sel-vitrine'), vNote = document.getElementById('vitrine-note'), vFits = vitrineFits();
+  vSel.value = vitrineOn() ? 'left' : 'none';
+  vSel.options[1].disabled = !vFits;                               // 放不下就不給選（設定值保留，換成電視靠北牆時可放）
+  vNote.hidden = vFits;
+  vNote.textContent = vFits ? '' : `電視與電視櫃置中於隔間牆後，電視櫃東側到客廳東外牆只剩 ${Math.round(vitrineRoom() * 10) / 10} cm，放不下 MILSBO（寬 ${VITRINE.w}）；電視靠北牆時可放在電視左側。`;
   updateSummary();
 }
 
@@ -1983,7 +1996,7 @@ function fixLabel(html, x, y, h, g) {
 }
 
 // 廚房隔間：open = 北牆只留遮住流理台的西段（到流理台東緣 COUNTER_X1）、東牆從冰箱北端（FRIDGE_Y[0]）保留到南端，遮住冰箱與電器櫃
-const kitchen = { open: true };   // 預設：打通（留冰箱與電器櫃牆）
+const kitchen = { open: false };   // 預設：原始隔間（2026-12-11 決定）；open = 打通（留冰箱與電器櫃牆）
 // 燈具位置（客戶單元圖 PDF 的燈具符號）：sw＝對應開關的字母
 //   type：flush＝平頂燈出線口（示意為吸頂燈）、recess＝崁燈出線口、balcony＝陽台吸頂燈、outlet＝燈具／預留電動曬衣架出線、
 //         wall＝陽台壁燈（x、y 為牆面上的位置，dir：燈朝向 E 或 S）、land＝景觀燈（花台內，往上照）、pendant＝餐廳吊燈（x、y 為原出線口，吊點與尺寸見 PENDANT）
@@ -3158,7 +3171,7 @@ document.getElementById('sel-dloc').addEventListener('change', e => {
 function updateSummary() {
   const txt = id => { const s = document.getElementById(id); return s.options[s.selectedIndex].text; };
   const put = (id, v) => { document.getElementById(id).textContent = v; };
-  put('sum-living', txt('sel-living') + (living.vitrine ? ' · 放 MILSBO' : ''));
+  put('sum-living', txt('sel-living') + (vitrineOn() ? ' · 放 MILSBO' : ''));
   put('sum-kitchen', txt('sel-kitchen'));
   put('sum-dining', txt('sel-dining') + (diningLoc === 'fridge' ? ' · 冰箱旁' : ''));
   put('sum-master', txt('sel-layout') + (mbBox === 'box' ? ' · 北牆包管' : ''));
@@ -3221,7 +3234,7 @@ function updatePartitionUI() {
     : full
       ? '北牆玻璃帶高度 0，等於實牆；西牆走道段與臥室一木門不動。'
       : caseOn()
-        ? `北牆整面拆除，下方重做 ${wa} cm 木作實牆（厚同原牆、雙面封板，${b1nNote()}），頂部 ${partition.band} cm 做樑下展示櫃（長 ${Math.round(caseLen())}，東端留 ${Math.round(caseEndGap())} cm 木作柱不貼落地窗牆、與西端對稱）：客廳側${glassName}往前伸到落地窗開口南緣（牆面外 ${Math.round(caseOverhang())} cm，與北側樑客廳側面切齊、東端 30 cm 在東側大樑下；${panelsOf(PARTS.b1n)} 片，${F.desc}），木作底板深 ${Math.round(caseDepth())}、厚 ${SHOWCASE.bottomT}（玻璃淨高 ${caseGlassH()}），臥室一（書房）側 ${SHOWCASE.doors} 片推拉玻璃門，櫃頂停在${glassTopName()} ${glassTop()}；西牆走道段與臥室一木門維持原狀，門上方實牆。`
+        ? `北牆整面拆除，下方重做 ${wa} cm 木作實牆（厚同原牆、雙面封板，${b1nNote()}），頂部 ${partition.band} cm 做樑下展示櫃（長 ${Math.round(caseLen())}，東端留 ${Math.round(caseEndGap())} cm 木作柱不貼落地窗牆、與西端對稱）：客廳側${glassName}往前伸到落地窗開口南緣（牆面外 ${Math.round(caseOverhang())} cm，與北側樑客廳側面切齊、東端 ${Math.round(PARTS.b1n.to - caseEndGap() - 793.1)} cm 在東側大樑下；${F.caseDesc}），木作底板深 ${Math.round(caseDepth())}、厚 ${SHOWCASE.bottomT}（玻璃淨高 ${caseGlassH()}），兩端木作側板從客廳側玻璃後面一路到書房側推拉門，臥室一（書房）側 ${SHOWCASE.doors} 片推拉玻璃門（門口淨長 ${Math.round(caseLen() - 2 * SHOWCASE.endT)}、每片寬約 ${Math.round(caseDoorW())}），櫃頂停在${glassTopName()} ${glassTop()}；西牆走道段與臥室一木門維持原狀，門上方實牆。`
         : `北牆整面拆除，下方重做 ${wa} cm 木作實牆（厚同原牆、雙面封板，${b1nNote()}），頂部 ${partition.band} cm 為${glassName}（${panelsOf(PARTS.b1n)} 片，${F.desc}），玻璃帶頂停在${glassTopName()} ${glassTop()}；西牆走道段與臥室一木門維持原狀，門上方實牆。${partition.showcase ? `（頂部用途選了展示櫃，但玻璃帶 ${partition.band} cm 低於 ${caseMinBand()}，放不下底板 ${SHOWCASE.bottomT}＋上下軌 ${caseTracks()}＋門片至少 ${SHOWCASE.minDoor}，先以純玻璃帶畫）` : ''}` +
         (living.swap ? '電視掛在客廳北牆，不受實牆高度影響。' : tvOnWall ? '實牆高於電視上緣，電視壁掛在這面木作實牆上（牆內加夾板補強）。' : '客廳電視無法壁掛，改以原廠雙腳放在電視櫃上。');
   if (glass && !full) partNote.textContent += b1Ceil === 'flat'
@@ -3384,7 +3397,7 @@ function loadSettings() {
     setB1Ceil(pick(s.b1ceil, ['flat', 'exposed'], 'flat'), true);
     setMbBox(pick(s.mbbox, ['box', 'exposed'], 'box'), true);
     setEntryFront(pick(s.entryfront, ['bench', 'cabinet'], 'bench'), true);
-    setKitchen(typeof s.kitchen === 'boolean' ? s.kitchen : true);
+    setKitchen(s.kitchen === true);   // 非布林 true 一律原始隔間（2026-12-11 起預設不打通）
     updatePartitionUI();
     rebuild(+cut.value);
     buildTV();
@@ -3393,8 +3406,12 @@ function loadSettings() {
     buildLayout(pick(s.layout, Object.keys(LAYOUTS), 'k6'));
     setView(pick(s.view, Object.keys(VIEWS), 'iso'), true);
   } else {
-    setKitchen(kitchen.open);   // 沒有存檔：依預設值更新廚房說明與摘要
+    // 沒有存檔，或存檔套用到一半失敗後清掉重來：把 loadSettings 直接改的狀態都放回程式預設，再重畫（第 12 輪紅隊 F8）
+    living.swap = false; living.vitrine = false; kitchen.open = false;
+    Object.assign(partition, { mode: 'glass', band: GLASS_BAND, frame: 'none', glassType: 'clear', showcase: true });
+    setKitchen(kitchen.open);   // 依預設值更新廚房說明與摘要（內含 rebuild）
     updatePartitionUI();        // 臥室一預設為實牆＋頂部樑下展示櫃：更新選單、子選項顯示與說明
+    buildTV();
   }
   settingsReady = true;
   saveSettings();
@@ -3698,8 +3715,11 @@ function quoteMeasure() {
   for (const b of BEAMS) if (b.x1 > C.x0 && b.x0 < C.x1 && b.y1 > cback && b.y0 < cf) cabLen -= Math.min(C.x1, b.x1) - Math.max(C.x0, b.x0);
   const r1 = v => Math.round(v * 10) / 10;
   const caseGH = Math.max(0, (glassOn ? partition.band : 0) - SHOWCASE.bottomT);   // 展示櫃玻璃淨高（沒玻璃帶時 0）
+  // 先把零件捨入到 0.1，再由零件算 len／depth／doorW：估價清單用同一式（Math.round(x*10)/10）精確比對，不會因各自捨入而誤擋（第 12 輪紅隊 F5）
+  const nLenR = r1(n.to - n.from), gapR = r1(caseEndGap()), lenR = r1(nLenR - gapR), ovR = r1(caseOverhang()), depR = r1(ovR + WL.kN.t);
+  const doorWR = r1((lenR - 2 * SHOWCASE.endT) / SHOWCASE.doors + SHOWCASE.overlap / 2);
   return {
-    v: 7,                    // 7：vitrine、showcase.len／endGap；6：bed1.showcase（樑下展示櫃）；5：bed1.beam／top（玻璃帶頂 = 樑底或天花板取低者）、tvWall.center；4：bed1.band、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
+    v: 8,                    // 8：showcase.panes／doorW（單片玻璃、側板到推拉門）；7：vitrine、showcase.len／endGap；6：bed1.showcase（樑下展示櫃）；5：bed1.beam／top（玻璃帶頂 = 樑底或天花板取低者）、tvWall.center；4：bed1.band、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
     wallH: WALL_H,
     indoorArea: Math.round(ROOMS.filter(r => !r.out).reduce((s, r) => s + r.area, 0) * 100) / 100,   // m²
     lights: { indoor: LIGHTS.filter(L => !L.out).map(L => ({ kind: lightType(L), type: LIGHT_NAME[lightType(L)], room: L.room, sw: L.sw })) },   // kind＝穩定代碼，type＝顯示名稱（臥室一平釘時 h 為崁燈）
@@ -3711,13 +3731,13 @@ function quoteMeasure() {
     kitchen: { knLen: r1(lo('kE') - COUNTER_X1), openW: r1(OP.kOpen[1] - OP.kOpen[0]), openH: 230, keLen: r1(FRIDGE_Y[0] - hi('kN')) },
     glass: glassOn,
     bed1: { waist: glassOn ? waistOf() : glassTop(), band: glassOn ? partition.band : 0, beam: glassTop(), top: glassTopName(), glassType: partition.glassType, frame: FRAMES[partition.frame].name, ceil: b1Top(), flat: b1Ceil === 'flat', area: ROOMS.find(r => r.id === 'bed1').area, hallArea: ROOMS.find(r => r.id === 'hall').area,
-      nLen: r1(n.to - n.from),   // 2026-12-10：只有北牆改頂部玻璃帶，西牆與木門不動（不再匯出西牆欄位）
+      nLen: nLenR,   // 2026-12-10：只有北牆改頂部玻璃帶，西牆與木門不動（不再匯出西牆欄位）
       // 2026-12-11 樑下展示櫃：on 為假時其餘欄位仍是設計常數（鍵永遠齊全）；glassH = 玻璃帶 − 底板厚（沒玻璃帶時 0）
-      showcase: { on: caseOn(), overhang: r1(caseOverhang()), wallT: WL.kN.t, depth: r1(caseDepth()), bottom: SHOWCASE.bottomT,
-        glassH: caseGH, doors: SHOWCASE.doors, endT: SHOWCASE.endT, tracks: caseTracks(), overlap: SHOWCASE.overlap, doorH: Math.max(0, caseGH - caseTracks()), minBand: caseMinBand(), len: r1(caseLen()), endGap: r1(caseEndGap()) } },
+      showcase: { on: caseOn(), overhang: ovR, wallT: WL.kN.t, depth: depR, bottom: SHOWCASE.bottomT,
+        glassH: caseGH, doors: SHOWCASE.doors, endT: SHOWCASE.endT, tracks: caseTracks(), overlap: SHOWCASE.overlap, doorH: Math.max(0, caseGH - caseTracks()), minBand: caseMinBand(), len: lenR, endGap: gapR, panes: SHOWCASE.panes, doorW: doorWR } },
     bed1Devices: B1_WALL_DEVICES.map(d => { const mv = b1DeviceMove(d); return { name: d.name, kind: d.kind, h: d.h, moved: mv.moved, redo: mv.redo, shift: mv.to === null ? 0 : Math.round(mv.to - d.at) }; }),
     tvNorth: living.swap,
-    vitrine: living.vitrine,   // 放 MILSBO 玻璃門櫃（2026-12-11 起內定不放）
+    vitrine: vitrineOn(),      // 放 MILSBO 玻璃門櫃（2026-12-11 起內定不放；放不下時一律 false，估價清單另驗 vitrine ⇒ tvNorth）
     tvWall: { tvCx: Math.round(TV.cx - hi('livW')), ctv: LIVING_N_OUTLETS[1].at, power: [LIVING_N_OUTLETS[0].at, LIVING_N_OUTLETS[3].at], center: TV.center },
     layout: document.getElementById('sel-layout').value,
     entry: { front: r1(E.split - E.fx0), back: r1(E.bx1 - E.split), fd: E.fd, bd: E.bd, niche: E.niche[1] - E.niche[0], lift: E.lift,
@@ -3768,7 +3788,7 @@ const CHECKS = [
   { id: 'mb-box', text: `主臥沿北牆包管：寬 ${Math.round(MB_BOX.y1 - hi('kS'))}、高 ${WALL_H - MB_BOX.z0}（底面離地 ${MB_BOX.z0}），包住主浴排風管（管底 ${PIPE_Z - PIPE_R}）；門內走道（約 ${Math.round(lo('b1W') - hi('kE'))} × ${Math.round(hi('kS') - hi('mDoor'))}）天花板一併平釘到 ${MB_BOX.z0}，藏橫過的抽油煙機排風管`, note: '只包有效範圍、不降主臥主要天花板；實測管底若更低要加高；可順便做層板間接照明' },
   { id: 'b1-ceil', text: `臥室一與走道平釘天花底面離地 ${B1_FLAT}（管底 ${PIPE_Z - PIPE_R} 扣角材與板材約 10 cm）`, note: `實測管底若更低，天花板要再降；平頂燈 h、m 出線改接嵌燈；大樑底若接近 ${B1_FLAT} 可與天花板切齊；從餐廳看過去是廚房 ${CEIL.kitchen}、走道與臥室一 ${B1_FLAT} 的階梯` },
   { id: 'b1-knee', text: `臥室一北牆改頂部玻璃帶／展示櫃時整面拆除、下方重做木作實牆（厚同原牆約 ${WL.kN.t} cm、雙面封板），玻璃帶頂 = 樑底（結構樑不能切）、實牆頂 = 樑底 − ${GLASS_BAND}（樑底暫定 ${BEAM_BOTTOM} → ${BEAM_BOTTOM - GLASS_BAND}，現場量到樑底後跟著變，與天花板平釘或露明無關）；西牆走道段與臥室一木門維持原狀、門上方實牆`, note: `牆內 ${B1_WALL_DEVICES.filter(d => d.wall === 'b1n').length} 組插座原位重新安裝（實牆頂低於 ${Math.max(...B1_WALL_DEVICES.filter(d => d.wall === 'b1n').map(d => d.h + devHalf(d).h + DEV_CLEAR))} cm 時改為另找位置），配線從樓板或鄰牆接回原迴路（含電視用緊急供電 ET）；待裁示：原牆若可只切除頂部 ${GLASS_BAND} cm 裝玻璃（結構與施工允許）就不必整面拆除、費用大減；請設計師確認原牆構造與拆除範圍；樑底實測若高於平釘天花板 ${B1_FLAT}，玻璃帶頂改停在天花板（模型自動取較低者）` },
-  { id: 'b1-case', text: `臥室一北牆頂部 ${GLASS_BAND} cm 做樑下展示櫃（2026-12-11 決定）：客廳側玻璃面往前到落地窗開口南緣（牆面外 ${Math.round(caseOverhang())} cm，與北側樑客廳側面切齊；東端 30 cm 在東側大樑下）、長 ${Math.round(caseLen())}（東端留 ${Math.round(caseEndGap())} cm 木作柱不貼客廳東外牆，與西端對稱）、櫃深 ${Math.round(caseDepth())}、木作底板厚 ${SHOWCASE.bottomT}、西端側板厚 ${SHOWCASE.endT}、臥室一（書房）側 ${SHOWCASE.doors} 片推拉玻璃門，櫃頂 = 樑底（展示櫃高度跟著樑底實測變）`, note: `玻璃帶至少 ${caseMinBand()} cm 才放得下展示櫃（底板 ${SHOWCASE.bottomT}＋上下軌 ${caseTracks()}＋門片 ${SHOWCASE.minDoor}），更矮就以純玻璃帶計。待裁示：是否做木作頂板與內藏燈條（目前櫃頂就是樑底，只有鋁上槽與上軌；樑底實測若高於平釘 ${B1_FLAT}，櫃頂停在天花板，伸出段櫃頂與樑底之間會有縫，要補木作頂板）；推拉門用清玻或長虹（目前跟客廳側玻璃種類）；西端是否再延伸 10 cm 到走道轉角、與臥室一西牆外面切齊（目前與實牆同長）；底板厚 4、側板厚 2、門片厚 0.8、重疊 6、上下軌高為常見值；伸出段底板要靠角料或鐵件固定在牆頂與樑上` },
+  { id: 'b1-case', text: `臥室一北牆頂部 ${GLASS_BAND} cm 做樑下展示櫃（2026-12-11 決定）：客廳側玻璃面往前到落地窗開口南緣（牆面外 ${Math.round(caseOverhang())} cm，與北側樑客廳側面切齊；東端 ${Math.round(PARTS.b1n.to - caseEndGap() - 793.1)} cm 在東側大樑下）、長 ${Math.round(caseLen())}（東端留 ${Math.round(caseEndGap())} cm 木作柱不貼客廳東外牆，與西端對稱）、櫃深 ${Math.round(caseDepth())}、客廳側單片玻璃（長 ${Math.round(caseLen())}，膠合固定在上下槽／框，無對接縫）、木作底板厚 ${SHOWCASE.bottomT}、兩端側板厚 ${SHOWCASE.endT}（從客廳側玻璃後面一路到書房側推拉門）、臥室一（書房）側 ${SHOWCASE.doors} 片推拉玻璃門（門口淨長 ${Math.round(caseLen() - 2 * SHOWCASE.endT)}、每片寬約 ${Math.round(caseDoorW())}），櫃頂 = 樑底（展示櫃高度跟著樑底實測變）`, note: `玻璃帶至少 ${caseMinBand()} cm 才放得下展示櫃（底板 ${SHOWCASE.bottomT}＋上下軌 ${caseTracks()}＋門片 ${SHOWCASE.minDoor}），更矮就以純玻璃帶計。待裁示：是否做木作頂板與內藏燈條（目前櫃頂就是樑底，只有鋁上槽與上軌；樑底實測若高於平釘 ${B1_FLAT}，櫃頂停在天花板，伸出段櫃頂與樑底之間會有縫，要補木作頂板）；推拉門用清玻或長虹（目前跟客廳側玻璃種類）；兩端留空 10 cm 對稱（2026-12-11 決定，西端不再延伸到走道轉角）；底板厚 4、側板厚 2、門片厚 0.8、重疊 6、上下軌高為常見值；側板是否改厚成 10 cm 柱的外觀（門口淨長會少 16 cm）；客廳側單片玻璃目前走全長 ${Math.round(caseLen())}、在兩端側板前方（側板從上下槽後面起），另一種作法是玻璃 ${Math.round(caseLen() - 2 * SHOWCASE.endT)} 夾在兩側板之間、側板做到最前面，請確認；單片 ${Math.round(caseLen())} × ${caseGlassH()} 的 8 mm 玻璃搬運與膠合固定方式請玻璃行確認；伸出段底板要靠角料或鐵件固定在牆頂與樑上` },
   { id: 'pendant', text: `餐廳吊燈吊點（餐桌中線上方、距北牆內面 ${Math.round(PENDANT.y - hi('dinN'))} cm）：${PENDANT.method === 'swag' ? '天花板可鎖膨脹螺絲掛鉤' : '出線延伸到吊點的配線方式（表面配線槽或打鑿埋管）'}；${PENDANT.name} 電線 ${PENDANT.cord} cm，淨高 ${WALL_H} 時燈罩底約離地 ${PENDANT.bottom}`, note: `離桌面約 ${PENDANT.bottom - DINING.h} cm，目標 ${PENDANT.target}${PENDANT.bottom > PENDANT.target ? '，想更低要請水電加長電線' : ''}；淨高較低時燈會更低，可縮短電線；燈罩高 ${PENDANT.shadeH} cm（官網）` },
   { id: 'tv', text: `電視中心離地 ${TV.center} cm、電視背後出線 FL+90；電視壁掛在臥室一北牆隔間牆上（內定，沙發靠客廳北側結構牆）`, note: '依觀看距離與坐姿眼高推算；北牆重做木作實牆時電視範圍牆內加夾板補強，壁掛架鎖在補強板上' },
   { id: 'milsbo', text: 'MILSBO 實際寬度：官網 73 cm、3D 模型 81.5 cm', note: '2026-12-11 決定內定不放（電視與電視櫃置中於隔間牆）；放回時影響電視櫃左側到牆的距離' },
