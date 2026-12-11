@@ -76,7 +76,7 @@ flowchart TD
 | BEAMS | 樑的平面範圍；ext 表示在外牆以外、用外牆磚材質 |
 | PARAPETS / PLANTERS / SHAFTS / CANOPY | 女兒牆、花台、管道間與柱、陽台弧形天花板（頂面齊樓板頂，底面低於室內天花板 drop，藏 VAF 排風管） |
 | ROOMS / FLOOR_PATCHES | 房間地板矩形、材質、尺寸與面積；牆下補片與門檻 |
-| PARTS / GLASS_BAND / glassTop / waistOf | 臥室一北牆可切換頂部玻璃帶的牆段；玻璃帶頂 = 樑底（BEAM_BOTTOM）、高度預設 45、實牆頂 = 樑底 − 玻璃帶（西牆與木門不在內） |
+| PARTS / GLASS_BAND / glassTop / waistOf | 臥室一北牆可切換頂部玻璃帶的牆段；玻璃帶頂 = 樑底（BEAM_BOTTOM）與臥室一天花板取較低者、高度預設 45（0～樑底 − 40、5 的倍數）、實牆頂 = 玻璃帶頂 − 玻璃帶（西牆與木門不在內） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
