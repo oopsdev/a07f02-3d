@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
 date: 2026-12-11
-version: 2.3.0
+version: 2.3.1
 ---
 
 # 系統架構
@@ -77,7 +77,8 @@ flowchart TD
 | PARAPETS / PLANTERS / SHAFTS / CANOPY | 女兒牆、花台、管道間與柱、陽台弧形天花板（頂面齊樓板頂，底面低於室內天花板 drop，藏 VAF 排風管） |
 | ROOMS / FLOOR_PATCHES | 房間地板矩形、材質、尺寸與面積；牆下補片與門檻 |
 | PARTS / GLASS_BAND / glassTop / waistOf | 臥室一北牆可切換頂部玻璃帶的牆段；玻璃帶頂 = 樑底（BEAM_BOTTOM）與臥室一天花板取較低者、高度預設 45（0～樑底 − 40、5 的倍數）、實牆頂 = 玻璃帶頂 − 玻璃帶（西牆與木門不在內） |
-| SHOWCASE / caseOn / caseMinBand / caseGlassH / caseDoorH | 樑下展示櫃（預設開啟，partition.showcase）：客廳側上下槽外面 y = 落地窗開口南緣 OP.livDoor[1]（牆面外 20、櫃深 30）、木作底板厚 4、西端側板厚 2、書房側 2 片推拉玻璃門（上下軌 3.5、重疊 6）；玻璃帶 ≥ 15 才成立，否則以純玻璃帶畫；匯出 bed1.showcase（v 6） |
+| SHOWCASE / caseOn / caseMinBand / caseGlassH / caseDoorH / caseEndGap / caseLen | 樑下展示櫃（預設開啟，partition.showcase）：客廳側上下槽外面 y = 落地窗開口南緣 OP.livDoor[1]（牆面外 20、櫃深 30）、長 235（東端留 10 不貼落地窗牆，與西端對稱，留空處木作柱到樑底）、木作底板厚 4、兩端側板厚 2、書房側 2 片推拉玻璃門（上下軌 3.5、重疊 6）；玻璃帶 ≥ 15 才成立，否則以純玻璃帶畫；匯出 bed1.showcase（v 7） |
+| living / LIVING_AXIS / PART_CENTER / TV.cx | 電視位置：壁掛隔間牆時電視、電視櫃、沙發、咖啡桌對齊隔間牆客廳面中點 695.6（走道轉角到東外牆面），靠北牆時用客廳中軸 656.9；MILSBO 玻璃門櫃內定不放（living.vitrine） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
