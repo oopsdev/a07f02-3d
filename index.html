@@ -222,7 +222,14 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
               <option value="cabinet">鞋櫃＋抽屜＋中空層（原方案）</option>
             </select>
           </div>
-          <p class="lnote">也可以直接點一下玄關櫃後段切換。</p>
+          <div class="field">
+            <label for="sel-entryback">後段（往餐廳）</label>
+            <select id="sel-entryback">
+              <option value="niche">中空層＋兩抽屜</option>
+              <option value="closed">整面封閉（原方案）</option>
+            </select>
+          </div>
+          <p class="lnote">也可以直接點一下玄關櫃後段切換外觀／內裝。</p>
         </div>
 
         <div class="grp">
@@ -2376,9 +2383,9 @@ const GRILLE_H = 100;
 
 
 // 玄關櫃（前淺後深，沿玄關南牆內面 lo('entS')），兩段都做到天花板（WALL_H）：
-//   前段（靠大門）x 30～131.6：深 35，與大門南側內凹（DWG 約 35、現場量不到 30）同深；預設改做穿鞋椅（ENTRY_BENCH，可切回鞋櫃方案）——大門鉸鏈在北側往內開，門片外緣轉動時掃到南側約 y 468，前段櫃面要退到這條線後面才不卡門。90～135 為 45 cm 中空開放層（露出牆上 FL+120 的開關與控制面板），
+//   前段（靠大門）x 30～126.6：深 35，與大門南側內凹（DWG 約 35、現場量不到 30）同深；預設改做穿鞋椅（ENTRY_BENCH，可切回鞋櫃方案）——大門鉸鏈在北側往內開，門片外緣轉動時掃到南側約 y 468，前段櫃面要退到這條線後面才不卡門。90～135 為 45 cm 中空開放層（露出牆上 FL+120 的開關與控制面板），
 //     中空正下方左右兩個抽屜（鑰匙、口罩、證件），抽屜下方為鞋櫃（左右門），櫃底懸空 25 放常穿的鞋；懸空處與中空開放層都有 LED 間接照明；中空以上為上櫃
-//   後段（往餐廳）x 131.6～厚外牆北端西面（與牆面切齊）：深 45，落地到天花板整面封閉收納（鞋子、外套、吸塵器）
+//   後段（往餐廳）x 126.6～厚外牆北端西面 217.8（與牆面切齊）：深 45，落地到天花板；預設留中空層＋兩抽屜（ENTRY_BACK_NICHE），可切回整面封閉收納（鞋子、外套、吸塵器）
 // 後段東端與厚外牆北端（thickN）的西側面切齊，內縮 0.3 避免共平面閃動
 const ENTRY_CAB = { wall: lo('entS'), fx0: hi('entW') + 3.1, split: 126.6, bx1: lo('thickN') - 0.3, fd: 35, lift: 25, bd: 45, bh: WALL_H, niche: [90, 135], drawerRow: [72, 90], midSplit: 110 };   // 抽屜左右並排一排（72～90），下方 25～72 為鞋櫃
 // 前段方案（2026-11-12）：大門南側內凹只有約 30～35 cm（現場量不到 30），放不下一般鞋櫃（需 35～40），預設改做穿鞋椅＋掛鉤板＋薄上櫃；可切回原鞋櫃方案比較
@@ -2389,14 +2396,34 @@ let entryFront = 'bench';          // bench = 穿鞋椅方案、cabinet = 原鞋
 // 上櫃與下櫃層板橫跨整個櫃寬；只有中櫃（hangBottom～hangTop）有中隔板：吊掛區＋層板區
 // 下櫃 5 層、上櫃 4 層放鞋（鞋尖朝內、鞋跟朝外），層板橫跨整個櫃寬；中櫃 hangBottom～hangTop 有中隔板
 const ENTRY_BACK = { hangW: 60, hangTop: 240, hangBottom: 100, shoeLevels: [1.8, 20, 40, 60, 80, 240, 262, 285, 307], fullShelves: [20, 40, 60, 80, 100, 240, 262, 285, 307], midShelves: [147, 194], handles: [85, 165, 255] };   // 兩區門片同高分割，把手同高
+// 後段中空層方案（2026-12-11 決定，預設；可切回整面封閉）：鏡射前段原方案——離地 niche[0]～niche[1] 留 45 cm 中空開放層（橡木檯面 87～90 厚 counterT、橡木頂板 135～137 厚 topT、頂板底 LED），
+//   正下方左右兩個抽屜（drawerRow 72～87、淨高 15，檯面 87～90 坐在抽屜上；以櫃寬中央分割、各一把手）、下櫃 0～72 放鞋 3 層（0～70.2 三等分，層板 24、47，72 那片是抽屜底）、
+//   中櫃上移到 137～262（hangBottom = 頂板上緣、hangTop 取原方案的層板 262；層板區層板為中櫃淨高三等分 178、219；側拉桿離地 248.2～250.2、外套衣襬約 148 不碰頂板）、上櫃 262～306（層板 285）
+//   把手沿用原方案的規則：下門頂 − 15、中門中心 − 5、上門底 + 15
+const ENTRY_BACK_NICHE = { niche: [90, 135], drawerRow: [72, 87], drawers: 2, counterT: 3, topT: 2, hangW: 60, hangTop: 262, hangBottom: 137, shoeLevels: [1.8, 24, 47, 262, 285], fullShelves: [24, 47, 72, 262, 285], midShelves: [178, 219], handles: [57, 194.5, 277] };
+let entryBack = 'niche';           // niche = 中空層＋兩抽屜方案（預設）、closed = 整面封閉（原方案）
+const entryBackCfg = () => entryBack === 'niche' ? ENTRY_BACK_NICHE : ENTRY_BACK;
 let entryFrontGroup = null;
+// 玄關櫃 LED 燈條材質與暖色光暈貼圖（靠牆最亮、往外漸淡）：前段懸空處／中空層與後段中空層共用，貼圖只建一次
+const entryLedMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
+let entryGlowCache = null;
+function entryGlowMat() {
+  if (entryGlowCache) return entryGlowCache;
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+  const cx2 = c.getContext('2d'), grd = cx2.createLinearGradient(0, 0, 0, 64);
+  grd.addColorStop(0, 'rgba(255,214,150,0.45)'); grd.addColorStop(0.55, 'rgba(255,214,150,0.18)'); grd.addColorStop(1, 'rgba(255,214,150,0)');
+  cx2.fillStyle = grd; cx2.fillRect(0, 0, 4, 64);
+  const glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace;
+  entryGlowCache = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  return entryGlowCache;
+}
 function buildEntryFront() {
   if (entryFrontGroup) {
     entryFrontGroup.traverse(o => {                                           // 釋放幾何與材質（box() 的材質是陣列，逐一處理）
       if (o.isCSS2DObject) o.element.remove();
       if (!o.isMesh) return;
       o.geometry.dispose();
-      for (const mt of [].concat(o.material)) { if (mt.map) mt.map.dispose(); mt.dispose(); }
+      for (const mt of [].concat(o.material)) { if (mt === entryLedMat || mt === entryGlowCache) continue; if (mt.map) mt.map.dispose(); mt.dispose(); }   // 共用的 LED 材質與光暈貼圖（後段也在用）不釋放
     });
     scene.remove(entryFrontGroup);
   }
@@ -2440,13 +2467,7 @@ function buildEntryFront() {
   }
   {
     // 間接照明：懸空處（櫃底）與中空開放層（上櫃底部）各一條 LED 燈條＋暖色光暈（靠牆最亮、往外漸淡）＋小範圍點光源
-    const led = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
-    const c = document.createElement('canvas'); c.width = 4; c.height = 64;
-    const cx2 = c.getContext('2d'), grd = cx2.createLinearGradient(0, 0, 0, 64);
-    grd.addColorStop(0, 'rgba(255,214,150,0.45)'); grd.addColorStop(0.55, 'rgba(255,214,150,0.18)'); grd.addColorStop(1, 'rgba(255,214,150,0)');
-    cx2.fillStyle = grd; cx2.fillRect(0, 0, 4, 64);
-    const glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace;
-    const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const led = entryLedMat, glowMat = entryGlowMat();
     // stripH：燈條高度（貼在上方板底）；surfH：光暈落在的面；reach：光暈往外延伸長度
     const lightUp = (stripH, surfH, reach, power) => {
       box(E.fx0 + 2, sp - 2, E.wall - 6, E.wall - 4, stripH - 0.6, stripH, led, led, g);   // LED 燈條（靠牆側）
@@ -2465,11 +2486,13 @@ function buildEntryFront() {
   const by0 = E.wall - E.bd;
   // 前段與後段交接的側板（後段比前段深 10 cm）
   box(E.split - 1.5, E.split - 0.3, by0 + 0.3, fy0 - 0.3, 0.3, E.bh - 0.3, white, white, g);
+  const K = entryBackCfg(), N = ENTRY_BACK_NICHE, niche = entryBack === 'niche';   // 後段方案（中空層＋兩抽屜／整面封閉）
+  const backLabel = niche ? `中空 ${N.niche[0]}～${N.niche[1]}＋兩抽屜＋吊掛區＋層板區` : '吊掛區＋層板區';
   const el = document.createElement('div');
   el.className = 'lbl';
   el.innerHTML = bench
-    ? `玄關櫃<small>前段深 ${E.fd}・穿鞋椅（座高 ${B.seatH}）＋掛鉤板＋薄上櫃 ／ 後段深 ${E.bd}・吊掛區＋層板區（點一下看內裝）</small>`
-    : `玄關櫃<small>前段深 ${E.fd}・中空 ${E.niche[0]}～${E.niche[1]}＋左右抽屜＋鞋櫃 ／ 後段深 ${E.bd}・吊掛區＋層板區（點一下看內裝）</small>`;
+    ? `玄關櫃<small>前段深 ${E.fd}・穿鞋椅（座高 ${B.seatH}）＋掛鉤板＋薄上櫃 ／ 後段深 ${E.bd}・${backLabel}（點一下看內裝）</small>`
+    : `玄關櫃<small>前段深 ${E.fd}・中空 ${E.niche[0]}～${E.niche[1]}＋左右抽屜＋鞋櫃 ／ 後段深 ${E.bd}・${backLabel}（點一下看內裝）</small>`;
   // 目前配置：玄關說明
   document.getElementById('sum-entry').textContent = `玄關櫃（${bench ? '前段穿鞋椅' : '前淺 ' + E.fd}／後深 ${E.bd} cm，到天花板）`;
   document.getElementById('entry-note').innerHTML =
@@ -2487,11 +2510,19 @@ function buildEntryFront() {
       `左右兩個抽屜（高度：${E.drawerRow[1] - E.drawerRow[0]} 公分，放鑰匙、口罩、證件）、` +
       `中空開放層（高度：${E.niche[1] - E.niche[0]} 公分，上櫃底部有 LED 燈條，橡木檯面放包包，牆上的開關與淨流風機控制面板露在這裡）、` +
       `上櫃（高度：${E.bh - E.niche[1]} 公分）。</li>`) +
-    `<li>後段（往餐廳，長約 ${Math.round(E.bx1 - E.split)} 公分、深 ${E.bd} 公分，到天花板），門片在同樣高度分三段、把手左右同高靠中間：` +
-      `下櫃（高度：${ENTRY_BACK.hangBottom} 公分）層板橫跨整個櫃寬，分 5 層放鞋；` +
-      `中櫃（高度：${ENTRY_BACK.hangTop - ENTRY_BACK.hangBottom} 公分）以中隔板分成吊掛區寬 ${ENTRY_BACK.hangW} 公分（側拉掛衣桿）與層板區寬約 ${Math.round(E.bx1 - E.split - ENTRY_BACK.hangW - 3 * 1.8)} 公分（摺疊衣物）；` +
-      `上櫃（高度：${E.bh - ENTRY_BACK.hangTop} 公分）層板橫跨整個櫃寬，分 4 層放換季鞋或鞋盒。` +
-      `鞋子一律鞋尖朝內、鞋跟朝外前後直放（內深約 ${E.bd - 4} 公分、鞋長約 23～30 公分），上下櫃每層約 4～5 雙，共約 36～45 雙。</li>` +
+    (niche
+    ? `<li>後段（往餐廳，長約 ${Math.round(E.bx1 - E.split)} 公分、深 ${E.bd} 公分，到天花板）留中空層＋兩抽屜（2026-12-11 決定，鏡射前段原方案；可在區域設定切回整面封閉），由下往上：` +
+      `下櫃（高度：${N.drawerRow[0]} 公分）層板橫跨整個櫃寬，分 ${N.shoeLevels.filter(z => z < N.drawerRow[0]).length} 層放鞋；` +
+      `左右兩個抽屜（高度：${N.drawerRow[1] - N.drawerRow[0]} 公分，放鑰匙、口罩、證件）；` +
+      `中空開放層（高度：${N.niche[1] - N.niche[0]} 公分，橡木檯面離地 ${N.niche[0]} 公分、頂板底有 LED 燈條，進門隨手放包包與雜物）；` +
+      `中櫃（高度：${N.hangTop - N.hangBottom} 公分）以中隔板分成吊掛區寬 ${N.hangW} 公分（側拉掛衣桿，淨高約 ${N.hangTop - N.hangBottom - 2} 公分，掛短外套）與層板區寬約 ${Math.round(E.bx1 - E.split - N.hangW - 3 * 1.8)} 公分（摺疊衣物）；` +
+      `上櫃（高度：${E.bh - N.hangTop} 公分）分 ${N.shoeLevels.filter(z => z >= N.hangTop).length} 層放換季鞋或鞋盒。` +
+      `鞋子一律鞋尖朝內、鞋跟朝外前後直放（內深約 ${E.bd - 4} 公分、鞋長約 23～30 公分），上下櫃每層約 4～5 雙，共約 ${4 * N.shoeLevels.length}～${5 * N.shoeLevels.length} 雙。</li>`
+    : `<li>後段（往餐廳，長約 ${Math.round(E.bx1 - E.split)} 公分、深 ${E.bd} 公分，到天花板），門片在同樣高度分三段、把手左右同高靠中間：` +
+      `下櫃（高度：${K.hangBottom} 公分）層板橫跨整個櫃寬，分 ${K.shoeLevels.filter(z => z < K.hangBottom).length} 層放鞋；` +
+      `中櫃（高度：${K.hangTop - K.hangBottom} 公分）以中隔板分成吊掛區寬 ${K.hangW} 公分（側拉掛衣桿）與層板區寬約 ${Math.round(E.bx1 - E.split - K.hangW - 3 * 1.8)} 公分（摺疊衣物）；` +
+      `上櫃（高度：${E.bh - K.hangTop} 公分）層板橫跨整個櫃寬，分 ${K.shoeLevels.filter(z => z >= K.hangTop).length} 層放換季鞋或鞋盒。` +
+      `鞋子一律鞋尖朝內、鞋跟朝外前後直放（內深約 ${E.bd - 4} 公分、鞋長約 23～30 公分），上下櫃每層約 4～5 雙，共約 ${4 * K.shoeLevels.length}～${5 * K.shoeLevels.length} 雙。</li>`) +
     `<li>櫃深 ${E.bd} 公分不夠一般橫向吊掛（約需 55～60 公分），所以用側拉式掛衣桿，衣服改成前後方向收納。可在區域設定「玄關櫃顯示」或直接點後段切換外觀／內裝。</li>` +
     `<li>木作／系統櫃示意（白色櫃體、橡木色檯面），不是 IKEA 現成品。上櫃離地約 200 公分以上的部分需要梯子，適合放換季物品。</li>`;
   const o = new CSS2DObject(el);
@@ -2502,7 +2533,7 @@ function buildEntryFront() {
 }
 buildEntryFront();
 
-// 玄關櫃後段（x 131.6～227.9，長約 96、深 45、到天花板）：可切換「外觀」（關門）與「內裝」（拿掉門片）
+// 玄關櫃後段（x 126.6～217.8，長約 91、深 45、到天花板）：可切換「外觀」（關門）與「內裝」（拿掉門片；中空層方案的抽屜面板與把手不隱藏）
 //   上櫃與下櫃層板橫跨整個櫃寬（不分區）；只有中櫃有中隔板：吊掛區（側拉掛衣桿，掛一件完整外套示意）＋層板區（摺疊衣物）
 // 玄關小銅錢 PVC 地墊（淺灰、凸起圓點防滑，厚 0.4 cm）：鋪滿玄關淨空間，延伸到前段鞋櫃的懸空處下面，停在後段落地櫃正面
 // rects：[x0, x1, y0, y1]（cm），由玄關牆面與玄關櫃尺寸推算
@@ -2534,8 +2565,9 @@ const ENTRY_MAT = (() => {
 let entryInterior = false, entryBackGroup = null;
 function buildEntryBack() {
   if (entryBackGroup) { entryBackGroup.traverse(o => { if (o.isCSS2DObject) o.element.remove(); o.geometry && o.geometry.dispose(); }); scene.remove(entryBackGroup); }
-  const g = new THREE.Group(), E = ENTRY_CAB, B = ENTRY_BACK, T = 1.8;
+  const g = new THREE.Group(), E = ENTRY_CAB, B = entryBackCfg(), N = entryBack === 'niche' ? ENTRY_BACK_NICHE : null, T = 1.8;
   const white = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.55 });
+  const oak = new THREE.MeshStandardMaterial({ color: 0xc9a67a, roughness: 0.6 });
   const inner = new THREE.MeshStandardMaterial({ color: 0xe8e5dd, roughness: 0.6 });   // 內部稍暗，和門片區分
   const seam = new THREE.MeshStandardMaterial({ color: 0xd9d7d0, roughness: 0.6 });
   const pull = new THREE.MeshStandardMaterial({ color: 0x8c8f91, roughness: 0.35, metalness: 0.5 });
@@ -2551,6 +2583,25 @@ function buildEntryBack() {
   box(dx0, dx1, iy0, E.wall - 1, B.hangBottom, B.hangTop - T, white, white, g);   // 中隔板：只在中櫃
   // 上櫃、下櫃：層板橫跨整個櫃寬
   for (const hh of B.fullShelves) box(ax0, bx1, iy0, E.wall - 1, hh - T, hh, inner, inner, g);
+  if (N) {
+    // 中空層（2026-12-11）：橡木檯面與頂板前緣與門片面齊、後到背板；沒有門片。正下方左右兩個抽屜面板（以櫃寬中央分割，內裝模式也不隱藏）
+    box(ax0, bx1, by0 - 1, E.wall - 1, N.niche[0] - N.counterT, N.niche[0], oak, oak, g);             // 中空層橡木檯面（前緣凸出門片面 1 cm，同前段）
+    box(ax0, bx1, by0 - 1, E.wall - 1, N.niche[1], N.niche[1] + N.topT, oak, oak, g);                  // 中空層橡木頂板
+    for (const [sx0, sx1] of [[x0, ax0], [bx1, x1]]) box(sx0, sx1, by0, iy0, N.niche[0], N.niche[1], white, white, g);   // 中空層兩側：側板前緣補到門片面，不留 1.8 cm 的缺口
+    const [d0, d1] = N.drawerRow, dc = (d0 + d1) / 2, xc = (x0 + x1) / 2;
+    box(x0 + 0.3, xc - 0.3, by0, iy0, d0 + 0.3, d1 - 0.3, white, white, g);                            // 左抽屜面板
+    box(xc + 0.3, x1 - 0.3, by0, iy0, d0 + 0.3, d1 - 0.3, white, white, g);                            // 右抽屜面板
+    for (const cx of [(x0 + xc) / 2, (xc + x1) / 2]) box(cx - 7, cx + 7, by0 - 1.5, by0, dc - 0.8, dc + 0.8, pull, pull, g);   // 抽屜把手
+    // 中空層 LED：燈條貼頂板底、靠牆側，光暈落在檯面（同前段 lightUp）
+    box(ax0 + 2, bx1 - 2, E.wall - 6, E.wall - 4, N.niche[1] - 0.6, N.niche[1], entryLedMat, entryLedMat, g);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(M(bx1 - ax0 - 2), M(E.bd)), entryGlowMat());
+    glow.rotation.x = -Math.PI / 2;
+    { const [px, pz] = P((ax0 + bx1) / 2, E.wall - E.bd / 2); glow.position.set(px, M(N.niche[0] + 0.4), pz); }
+    g.add(glow);
+    const pl = new THREE.PointLight(0xffd9a0, 0.4, 1.2, 2);
+    { const [px, pz] = P((ax0 + bx1) / 2, E.wall - 10); pl.position.set(px, M(N.niche[1] - 4), pz); }
+    g.add(pl);
+  }
   // 中櫃吊掛區：側拉掛衣桿與衣服
   const cx = (ax0 + ax1) / 2;
   box(cx - 4, cx + 4, E.wall - 8, E.wall - 1, B.hangTop - T - 4, B.hangTop - T, mat.steel, mat.steel, g);   // 後端固定座
@@ -2604,7 +2655,7 @@ function buildEntryBack() {
   if (!entryInterior) {
     const dm = white;
     const xm = ax1 + T / 2;                                          // 兩區門片交界（中隔板中心）
-    for (const [h0, h1] of [[0, B.hangBottom], [B.hangBottom, B.hangTop], [B.hangTop, H]]) {
+    for (const [h0, h1] of [[0, N ? N.drawerRow[0] : B.hangBottom], [B.hangBottom, B.hangTop], [B.hangTop, H]]) {   // 中空層方案：下櫃門只到抽屜列下緣，抽屜列與中空層之間沒有門
       box(x0 + 0.3, xm - 0.3, by0, iy0, h0 + 0.3, h1 - 0.3, dm, dm, g);   // 吊掛區門（下／中／上）
       box(xm + 0.3, x1 - 0.3, by0, iy0, h0 + 0.3, h1 - 0.3, dm, dm, g);   // 層板區門（與吊掛區同高分割）
     }
@@ -3195,6 +3246,15 @@ function setEntryFront(mode, quiet) {
   if (!quiet) saveSettings();
 }
 document.getElementById('sel-entryfront').addEventListener('change', e => setEntryFront(e.target.value));
+// 玄關後段方案：中空層＋兩抽屜（預設）／整面封閉；切換後重畫後段（幾何）與前段（標籤、說明）並存設定
+function setEntryBack(mode, quiet) {
+  const next = mode === 'closed' ? 'closed' : 'niche', changed = next !== entryBack;
+  entryBack = next;
+  document.getElementById('sel-entryback').value = entryBack;
+  if (changed || !quiet) { buildEntryBack(); buildEntryFront(); }
+  if (!quiet) saveSettings();
+}
+document.getElementById('sel-entryback').addEventListener('change', e => setEntryBack(e.target.value));
 buildDining('daily');
 
 const band = document.getElementById('band'), bandOut = document.getElementById('band-out');
@@ -3351,6 +3411,7 @@ function saveSettings() {
     b1ceil: b1Ceil,
     mbbox: mbBox,
     entryfront: entryFront,
+    entryback: entryBack,
     view: document.getElementById('sel-view').value,
     cut: +cut.value, sunAz: +sunAz.value, sunEl: +sunEl.value, spin: spin.checked,
     wall: wallColor,
@@ -3392,6 +3453,7 @@ function loadSettings() {
     setB1Ceil(pick(s.b1ceil, ['flat', 'exposed'], 'flat'), true);
     setMbBox(pick(s.mbbox, ['box', 'exposed'], 'box'), true);
     setEntryFront(pick(s.entryfront, ['bench', 'cabinet'], 'bench'), true);
+    setEntryBack(pick(s.entryback, ['niche', 'closed'], 'niche'), true);   // 舊存檔沒有這個鍵 → 預設中空層方案
     setKitchen(s.kitchen === true);   // 非布林 true 一律原始隔間（2026-12-11 起預設不打通）
     updatePartitionUI();
     rebuild(+cut.value);
@@ -3714,7 +3776,7 @@ function quoteMeasure() {
   const nLenR = r1(n.to - n.from), gapR = r1(caseEndGap()), lenR = r1(nLenR - gapR), ovR = r1(caseOverhang()), depR = r1(ovR + WL.kN.t);
   const doorWR = r1((lenR - 2 * SHOWCASE.endT) / SHOWCASE.doors + SHOWCASE.overlap / 2);
   return {
-    v: 11,                   // 11：bed1.openH（band 改為玻璃淨高、開口 = band + 底板、glassH = band、minBand 10）；10：bed1.method（北牆只切割頂部、下方牆體保留）、bed1Devices 刪 redo；9：showcase.endMat／channel／endD（側板改玻璃）；8：showcase.panes／doorW（單片玻璃、側板到推拉門）；7：vitrine、showcase.len／endGap；6：bed1.showcase（樑下展示櫃）；5：bed1.beam／top（玻璃帶頂 = 樑底或天花板取低者）、tvWall.center；4：bed1.band、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
+    v: 12,                   // 12：entry.backNiche／backNicheZ／backNicheH／backDrawerZ／backDrawerH／backDrawers（玄關櫃後段中空層＋兩抽屜）；11：bed1.openH（band 改為玻璃淨高、開口 = band + 底板、glassH = band、minBand 10）；10：bed1.method（北牆只切割頂部、下方牆體保留）、bed1Devices 刪 redo；9：showcase.endMat／channel／endD（側板改玻璃）；8：showcase.panes／doorW（單片玻璃、側板到推拉門）；7：vitrine、showcase.len／endGap；6：bed1.showcase（樑下展示櫃）；5：bed1.beam／top（玻璃帶頂 = 樑底或天花板取低者）、tvWall.center；4：bed1.band、移除西牆欄位；3：distBox.split；2：lights.kind、pendant、bed1Devices.redo
     wallH: WALL_H,
     indoorArea: Math.round(ROOMS.filter(r => !r.out).reduce((s, r) => s + r.area, 0) * 100) / 100,   // m²
     lights: { indoor: LIGHTS.filter(L => !L.out).map(L => ({ kind: lightType(L), type: LIGHT_NAME[lightType(L)], room: L.room, sw: L.sw })) },   // kind＝穩定代碼，type＝顯示名稱（臥室一平釘時 h 為崁燈）
@@ -3737,7 +3799,8 @@ function quoteMeasure() {
     tvWall: { tvCx: Math.round(TV.cx - hi('livW')), ctv: LIVING_N_OUTLETS[1].at, power: [LIVING_N_OUTLETS[0].at, LIVING_N_OUTLETS[3].at], center: TV.center },
     layout: document.getElementById('sel-layout').value,
     entry: { front: r1(E.split - E.fx0), back: r1(E.bx1 - E.split), fd: E.fd, bd: E.bd, niche: E.niche[1] - E.niche[0], lift: E.lift,
-      bench: entryFront === 'bench', seatH: ENTRY_BENCH.seatH, hookH: ENTRY_BENCH.hookH, upperZ0: ENTRY_BENCH.upperZ0, upperD: ENTRY_BENCH.upperD },
+      bench: entryFront === 'bench', seatH: ENTRY_BENCH.seatH, hookH: ENTRY_BENCH.hookH, upperZ0: ENTRY_BENCH.upperZ0, upperD: ENTRY_BENCH.upperD,
+      backNiche: entryBack === 'niche', backNicheZ: ENTRY_BACK_NICHE.niche[0], backNicheH: ENTRY_BACK_NICHE.niche[1] - ENTRY_BACK_NICHE.niche[0], backDrawerZ: ENTRY_BACK_NICHE.drawerRow[0], backDrawerH: ENTRY_BACK_NICHE.drawerRow[1] - ENTRY_BACK_NICHE.drawerRow[0], backDrawers: ENTRY_BACK_NICHE.drawers },   // 第 17 輪：後段方案；整面封閉時數值仍是設計常數（鍵永遠齊全）
     cabinet: { len: r1(cabLen), d: C.d, h0: BEAM_BOTTOM },
     robeDevices: { fromDoor: Math.round(MB_WALL_DEVICES.at - OP.mbDoor[1]), outletH: MB_WALL_DEVICES.outletH, switchH: MB_WALL_DEVICES.switchH },
     pipes: { z: PIPE_Z, r: PIPE_R },
@@ -3776,6 +3839,7 @@ const CHECKS = [
   { id: 'win', text: '主臥、臥室一東窗：窗台 60、窗頂 220 cm；客浴窗 110～210 cm', note: '依實品屋照片推估' },
   { id: 'slide', text: `落地窗頂：客廳 255；餐廳往後陽台的鋁門框頂 ${DIN_DOOR.head}、門檻 ${DIN_DOOR.sill} cm`, note: '客廳依實品屋照片推估；鋁門依配電箱照片換算框高約 200～220、取常見規格 90 × 210（原估 240 偏高）' },
   { id: 'entry-recess', text: `大門南側內凹約 ${Math.round(lo('entS') - OP.mainDoor[1])} cm（DWG 門口南緣到南牆面；現場量不到 30）、玄關櫃前段深 ${ENTRY_CAB.fd} cm`, note: `放不下一般鞋櫃（需 35～40），前段預設改穿鞋椅（座面離地 ${ENTRY_BENCH.seatH}）；門片轉動時會不會碰到前段，現場量內凹深度與門框位置` },
+  { id: 'entry-back-niche', text: `玄關櫃後段中空層 ${ENTRY_BACK_NICHE.niche[1] - ENTRY_BACK_NICHE.niche[0]} cm（離地 ${ENTRY_BACK_NICHE.niche[0]}～${ENTRY_BACK_NICHE.niche[1]}）＋正下方左右兩個抽屜（${ENTRY_BACK_NICHE.drawerRow[0]}～${ENTRY_BACK_NICHE.drawerRow[1]}）為鏡射前段原方案（2026-12-11 決定，預設；可切回整面封閉）；中櫃吊掛區上移到 ${ENTRY_BACK_NICHE.hangBottom}～${ENTRY_BACK_NICHE.hangTop}（淨高約 ${ENTRY_BACK_NICHE.hangTop - ENTRY_BACK_NICHE.hangBottom - 2}）、上櫃剩 ${WALL_H - ENTRY_BACK_NICHE.hangTop}`, note: `待裁示：中空層離地高與高度是否沿用前段的 ${ENTRY_BACK_NICHE.niche[0]}～${ENTRY_BACK_NICHE.niche[1]}（後段離大門較遠）；抽屜淨高 ${ENTRY_BACK_NICHE.drawerRow[1] - ENTRY_BACK_NICHE.drawerRow[0]}（檯面 ${ENTRY_BACK_NICHE.counterT} 坐在抽屜上）是否夠；吊掛淨高約 ${ENTRY_BACK_NICHE.hangTop - ENTRY_BACK_NICHE.hangBottom - 2} 只掛得下短外套，長大衣（110～120）要再上移或取消上櫃；後段櫃底是否也懸空 ${ENTRY_CAB.lift}；抽屜與檯面是否影響木作單價` },
   { id: 'entry-beam', text: `玄關南側樑（DWG 樑線 y ${BEAMS.find(b => b.name === '玄關南側樑').y0}）凸出玄關櫃靠的南牆面 ${Math.round(lo('entS') - BEAMS.find(b => b.name === '玄關南側樑').y0)} cm、底離地 ${BEAM_BOTTOM}`, note: '玄關櫃上段（前段薄上櫃、後段上櫃）靠牆的上緣會碰到樑：背面留樑的缺口或上段退 5 cm，現場確認樑是否真的凸出與樑底高度' },
   { id: 'robe', text: `主臥訂做衣櫃：寬 ${Math.round(WARDROBE.len)}（主浴門框外緣 y ${OP.mbDoor[1] + 5} 到南牆面，與浴室門框對齊）× 深 ${ROBE_DEPTH}（含門片）× 高 ${WARDROBE.h}（到頂）；內分 ${WARDROBE.sections.length} 格、每格內寬約 ${Math.round(WARDROBE.secW)}`, note: '深 60 為假設值；系統櫃或木作、摺門片數、到頂做法請設計師與廠商確認（原 IKEA ELVARLI 兩欄 80 需約 175 放不下，2026-11-12 改訂做）' },
   { id: 'switch-dbc', text: '廚房北牆開關組 d、b、c 的實際位置', note: '圖面圓點畫在離牆約 30 cm 處' },
