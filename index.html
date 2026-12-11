@@ -1338,6 +1338,8 @@ const FRAMES = {
 const partition = { mode: 'glass', band: GLASS_BAND, frame: 'none' };   // 預設：實牆＋頂部玻璃帶
 const glassTop = () => BEAM_BOTTOM;                                      // 玻璃帶上緣 = 樑底（現場量到樑底後改 BEAM_BOTTOM，實牆頂跟著變）
 const waistOf = () => Math.max(0, glassTop() - partition.band);         // 實牆頂（玻璃帶下緣）離地 = 樑底 − 玻璃帶
+const bandMax = () => Math.floor((glassTop() - 40) / 5) * 5;             // 滑桿上限：樑底下 40（至少留 40 cm 實牆），取 5 的倍數讓瀏覽器不會自行修正
+const snapBand = v => Math.min(bandMax(), Math.max(0, Math.round(v / 5) * 5));   // 玻璃帶只允許 0～上限、5 的倍數（設定檔還原、滑桿都走這裡）
 partition.glassType = 'clear';   // clear = 透明、reeded = 長虹玻璃
 // 長虹玻璃：直向圓弧紋路，紋距約 2 cm，半透光
 const reededTex = (() => {
@@ -1378,6 +1380,7 @@ function buildPartitionFrame(cut, group) {
   const gTop = glassTop(), top = Math.min(gTop, cut), wa = waistOf();
   if (wa >= gTop) return;                                                // 玻璃帶高度 0 = 實牆，不畫框
   const none = partition.frame === 'none';
+  const ch = Math.min(4, (gTop - wa) / 2);                               // 上下槽（框）高：玻璃帶矮於 8 cm 時各佔一半，不互相重疊
   const f = partition.frame === 'white' ? mat.frameWhite : mat.rail;
   for (const p of Object.values(PARTS)) {
     if (wa >= top) continue;                                             // 剖切面低於實牆頂時整段不畫
@@ -1387,16 +1390,16 @@ function buildPartitionFrame(cut, group) {
       : box(a, b, p.fixed - th / 2, p.fixed + th / 2, h0, h1, m, m, group);
     const n = panelsOf(p), step = (p.to - p.from) / n;
     if (none) {
-      bar(p.from, p.to, wa, wa + 0.6, p.t + 0.4, mat.silver);          // 實牆頂銀白收邊（蓋住牆頂剖面色）
-      bar(p.from, p.to, wa, wa + 4, 3.5, mat.silver);                   // 下槽
-      if (cut >= gTop) bar(p.from, p.to, top - 4, top, 3.5, mat.silver); // 上槽（樑底下）
+      bar(p.from, p.to, wa, Math.min(wa + 0.6, top), p.t + 0.4, mat.silver);   // 實牆頂銀白收邊（蓋住牆頂剖面色）
+      bar(p.from, p.to, wa, Math.min(wa + ch, top), 3.5, mat.silver);   // 下槽（不畫到剖切面以上）
+      if (cut >= gTop) bar(p.from, p.to, top - ch, top, 3.5, mat.silver); // 上槽（樑底下）
       for (let i = 1; i < n; i++) {                                     // 玻璃對接縫（透明膠）
         const s = p.from + step * i;
         bar(s - 0.3, s + 0.3, wa, top, 1.4, mat.joint);
       }
     } else {
-      bar(p.from, p.to, wa, wa + 4);                                    // 下框
-      if (cut >= gTop) bar(p.from, p.to, top - 4, top);                // 上框
+      bar(p.from, p.to, wa, Math.min(wa + ch, top));                   // 下框（不畫到剖切面以上）
+      if (cut >= gTop) bar(p.from, p.to, top - ch, top);               // 上框
       for (let i = 0; i <= n; i++) {
         const s = Math.min(Math.max(p.from + step * i, p.from + 2), p.to - 2);
         bar(s - 2, s + 2, wa, top);                                     // 直框
@@ -3115,8 +3118,8 @@ function b1nNote() {
 }
 function updatePartitionUI() {
   const glass = partition.mode === 'glass';
-  band.max = glassTop() - 40;                                                           // 玻璃帶最高到樑底下 40（至少留 40 cm 實牆）
-  if (partition.band > glassTop() - 40) partition.band = glassTop() - 40;
+  band.max = bandMax();
+  partition.band = snapBand(partition.band);
   band.value = partition.band;
   document.getElementById('sel-b1ceil').value = b1Ceil;
   document.getElementById('sel-part').value = partition.mode;
@@ -3146,7 +3149,7 @@ document.getElementById('sel-glass').addEventListener('change', e => { partition
 buildTV();
 document.getElementById('sel-living').addEventListener('change', e => { living.swap = e.target.value === 'swap'; buildTV(); updatePartitionUI(); });
 document.getElementById('sel-part').addEventListener('change', e => setPartition(e.target.value));
-band.addEventListener('input', () => { partition.band = +band.value; updatePartitionUI(); rebuild(+cut.value); buildTV(); });
+band.addEventListener('input', () => { partition.band = snapBand(+band.value); updatePartitionUI(); rebuild(+cut.value); buildTV(); });
 // 臥室一天花板：平釘 300 時 CEIL.bed1 生效（天花板、崁燈、玻璃頂、明管藏起來），露明時刪除
 function setB1Ceil(mode, quiet) {
   b1Ceil = mode === 'exposed' ? 'exposed' : 'flat';
@@ -3273,7 +3276,7 @@ function loadSettings() {
     partition.mode = pick(p.mode, ['solid', 'glass'], 'glass');
     partition.frame = pick(p.frame, Object.keys(FRAMES), 'none');
     partition.glassType = pick(p.glass, ['clear', 'reeded'], 'clear');
-    partition.band = num(p.band, 0, WALL_H, GLASS_BAND);
+    partition.band = snapBand(num(p.band, 0, WALL_H, GLASS_BAND));
     band.value = partition.band;
     const savedCut = num(s.cut, 30, WALL_TOP, WALL_TOP);
     cut.value = savedCut >= WALL_H ? WALL_TOP : savedCut;   // 存到天花板以上（含舊版上限）：視為「最高」，用目前的牆頂
