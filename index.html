@@ -372,6 +372,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
                 <option value="iso">鳥瞰</option>
                 <option value="top">平面俯視</option>
                 <option value="eye">餐廳看客廳</option>
+                <option value="free" disabled hidden>自由視角</option>
               </optgroup>
               <optgroup label="區塊立面">
                 <option value="elev-entry">玄關櫃</option>
@@ -522,7 +523,7 @@ const MSG_ENTRY_BACK_CFG = '玄關櫃後段設定有誤：有吊掛區（hang �
 const MSG_WALK_HINT = '點一下往那個方向走一步 · 拖曳轉頭 · 滾輪／雙指縮放 · 方向鍵／WASD 移動 · Esc 離開';
 const MSG_VIEW_UNKNOWN = '沒有這個視角，相機不動：';
 const MSG_VIEW_BAD = '立面視角算不出相機位置（常數有誤），相機不動：';
-const MSG_ELEV_HINT = '區塊立面：相機這一側的牆與家具已剖切 · 拖曳可繞著看 · 換視角即恢復';
+const MSG_ELEV_HINT = '區塊立面：相機這一側的牆與家具已剖切 · 拖曳可稍微繞著看，轉太偏或換視角即恢復整棟';
 const MSG_CLIP_BAD = '剪裁規格有誤，改為不剪裁：';
 const MSG_SHOT_BAD = '無法輸出圖片（倍率、畫面尺寸或顯示卡上限不合法）：';
 const MSG_SHOT_CLAMP = '輸出倍率超過輸出上限，自動降到：';
@@ -3243,6 +3244,7 @@ function select(id, fly) {
       if (h < 1e-6) offset.set(0, y, r); else offset.set(offset.x * r / h, y, offset.z * r / h);   // 水平分量為 0（相機在目標點上）就從南邊看
     }
     setClip(null);                                        // 飛到房間概覽：不剖切
+    setFreeView();                                        // 已不是任何預設視角
     flyTo(target.clone().add(offset), target, BASE_FOV);   // 從立面視角點地板：視野角回全屋預設
   }
 }
@@ -3334,10 +3336,30 @@ function setClip(clip) {
   clipSpec = clip;
   if (!walkActive) hintEl.textContent = clip ? MSG_ELEV_HINT : hintDefault;
 }
+const ELEV_KEEP_DEG = 60;   // 立面視角時，視線（含上下）偏離立面方向超過這個角度（或相機轉到剖切面另一側）就恢復整棟
+const ELEV_KEEP_COS = Math.cos(ELEV_KEEP_DEG * Math.PI / 180) - 1e-12;   // 剛好 60° 仍保留（浮點容差）
+function setFreeView() { viewKey = 'free'; document.getElementById('sel-view').value = 'free'; }   // 不是任何預設視角：選單顯示「自由視角」，重選任一預設都會觸發切換
+function checkTurnAway() {   // render loop 每幀（軌道模式、無飛行、有剖切時）：轉離立面就清掉剖切，選單改顯示「自由視角」
+  if (!clipSpec || anim || walkActive) return;
+  const pl = renderer.clippingPlanes[0], [nx, ny] = ELEV_DIR[clipSpec.dir];
+  const dx = controls.target.x - camera.position.x, dy = controls.target.y - camera.position.y, dz = controls.target.z - camera.position.z;
+  const len = Math.hypot(dx, dy, dz);
+  const crossed = !pl || pl.distanceToPoint(camera.position) >= 0;
+  const cos = len < 1e-9 ? 0 : (dx * nx + dz * ny) / len;                   // 三維視線與立面方向的夾角：左右轉太偏、往下俯視太陡都算轉離
+  if (!crossed && cos >= ELEV_KEEP_COS) return;
+  setClip(null);
+  setFreeView();
+  saveSettings();
+}
 function refreshClip() {   // 剖切線跟著沙發（3D 模型載入、家具樣式、互換）：依目前的立面視角重算平面，相機不動（第 20 輪第 2 層紅隊）
   if (!ownKey(ELEV, viewKey)) return;
   const e = elevView(viewKey), c = e ? e.clip : null;
   if (!e) console.error(MSG_VIEW_BAD, viewKey);                             // 換了家具後剖切線會切到櫃體：寧可不剪
+  if (c && clipSpec && c.dir !== clipSpec.dir && !walkActive && !anim) { setView(viewKey, !!reduceMotion); return; }   // 方向翻轉（電視牆互換）：相機跟著飛到新的牆面
+  if (c && anim && anim.clip && c.dir !== anim.clip.dir) { setView(viewKey); return; }                                  // 飛行中互換：改飛到新的牆面
+  if (walkActive && walk.saved && walk.saved.clip && c && c.dir !== walk.saved.clip.dir) {                               // 漫遊中互換：離開時回到新的牆面
+    walk.saved = { pos: new THREE.Vector3(...e.pos), tgt: new THREE.Vector3(...e.tgt), fov: e.fov, clip: c }; return;
+  }
   if (anim && anim.clip) anim.clip = c;                                     // 還在飛：抵達時用新的
   else if (walkActive) { if (walk.saved && walk.saved.clip) walk.saved.clip = c; }   // 漫遊中：離開時用新的
   else if (clipSpec) setClip(c);
@@ -3632,7 +3654,8 @@ function loadSettings() {
     diningLoc = (pick(s.dloc, ['area', 'fridge'], 'area') === 'fridge' && kitchen.open) ? 'fridge' : 'area';
     buildDining(pick(s.dining, ['daily', 'guest'], 'daily'));
     buildLayout(pick(s.layout, Object.keys(LAYOUTS), 'k6'));
-    setView(pick(s.view, Object.keys(VIEWS), 'iso'), true);
+    const sv = pick(s.view, Object.keys(VIEWS), 'iso');
+    setView(ownKey(ELEV, sv) ? 'iso' : sv, true);   // 重新開啟只還原全屋視角：立面帶剖切，不適合當開場畫面（使用者回報「南面不見」）
     selShot.value = pick(s.shot, ['2', '3', '4'], '2');
   } else {
     // 沒有存檔，或存檔套用到一半失敗後清掉重來：把 loadSettings 直接改的狀態都放回程式預設，再重畫（第 12 輪紅隊 F8）
@@ -4167,6 +4190,7 @@ renderer.setAnimationLoop(now => {
       if (k === 1) { setClip(anim.clip ?? null); anim = null; }            // 抵達：一律依這趟飛行的規格剖切（flyTo 建立的飛行 clip 為 null → 清掉）
     }
     controls.update();
+    checkTurnAway();
   }
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);

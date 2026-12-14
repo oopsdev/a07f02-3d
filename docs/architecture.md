@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
 date: 2026-12-14
-version: 2.9.0
+version: 2.9.1
 ---
 
 # 系統架構
@@ -60,6 +60,7 @@ flowchart TD
   V -->|區塊立面 選單或立面按鈕| EV[elevView 相機退到視野角 35 的距離 視線水平]
   EV --> CP[setClip 全域剪裁平面切掉相機側]
   CP --> U
+  U -->|轉離立面超過 60 度或越過剖切面| FR[checkTurnAway 清掉剖切 選單改自由視角]
   V -->|輸出圖片| SH[exportImage 放大繪圖緩衝 離線繪製 toBlob 下載 PNG 再還原]
   SH --> U
 ```
