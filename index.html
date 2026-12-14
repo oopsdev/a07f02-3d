@@ -3213,8 +3213,8 @@ function select(id, fly) {
     const dist = Math.max(4.5, Math.min(offset.length(), 9));
     offset.setLength(dist);
     if (offset.y < dist * 0.35) {   // 從水平的立面視角點地板：至少抬到 0.35 × 距離（約 20°），相機不貼地
-      const y = dist * 0.35, h = Math.hypot(offset.x, offset.z) || 1, k = Math.sqrt(dist * dist - y * y) / h;
-      offset.set(offset.x * k, y, offset.z * k);
+      const y = dist * 0.35, h = Math.hypot(offset.x, offset.z), r = Math.sqrt(dist * dist - y * y);
+      if (h < 1e-6) offset.set(0, y, r); else offset.set(offset.x * r / h, y, offset.z * r / h);   // 水平分量為 0（相機在目標點上）就從南邊看
     }
     flyTo(target.clone().add(offset), target, BASE_FOV);   // 從立面視角點地板：視野角回全屋預設
   }
@@ -3245,9 +3245,13 @@ const ELEV = {
 };
 const ELEV_DIR = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };         // 視線方向在平面上的 (x, y) 單位向量
 const viewAspect = () => (host.clientWidth > 0 && host.clientHeight > 0) ? host.clientWidth / host.clientHeight : camera.aspect;   // loadSettings 早於第一次 resize，直接讀容器尺寸
+const isNum = v => typeof v === 'number' && Number.isFinite(v);                                   // 有限數（布林、數字字串、陣列都不算）
+const ownKey = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);      // 字串且是物件自己的屬性（擋原型鏈名稱、陣列轉字串）
 function elevView(key, aspect = viewAspect()) {
+  if (!ownKey(ELEV, key) || typeof ELEV[key] !== 'function') return null;
   const c = ELEV[key]();
-  if (!c || !ELEV_DIR[c.dir] || !Array.isArray(c.span) || c.span.length !== 2 || !Array.isArray(c.z) || c.z.length !== 2) return null;   // 形狀不對就回 null（resolveView 記 MSG_VIEW_BAD）
+  const pair = a => Array.isArray(a) && a.length === 2 && a.every(isNum) && a[1] > a[0];        // [小, 大] 兩個有限數
+  if (!c || !ownKey(ELEV_DIR, c.dir) || !pair(c.span) || !pair(c.z) || ![c.wallFace, c.frontPlane, c.roomEdge].every(isNum) || !isNum(aspect) || aspect <= 0) return null;   // 逐欄位驗型別與範圍（第 20 輪紅隊：只驗衍生值會放過 null／''／布林／數字字串／±Infinity）；不對就回 null，resolveView 記 MSG_VIEW_BAD
   const [nx, ny] = ELEV_DIR[c.dir], sgn = nx + ny;
   const w = c.span[1] - c.span[0], zh = c.z[1] - c.z[0], zc = (c.z[0] + c.z[1]) / 2, u = (c.span[0] + c.span[1]) / 2;
   const half = Math.max(zh / 2 + ELEV_MARGIN, (w / 2 + ELEV_MARGIN) / aspect);   // 要裝進畫面的「垂直半高」等價值（水平方向換算成垂直）
@@ -3269,10 +3273,12 @@ const VIEWS = {
 };
 // 解析一個視角成 { pos, tgt, fov }；不存在或算不出來回 null（呼叫端不動相機）
 function resolveView(key) {
-  const v = (typeof key === 'string' && Object.prototype.hasOwnProperty.call(VIEWS, key)) ? VIEWS[key] : null;   // key 須為字串（陣列會被轉成同名字串）、且是自己的屬性
+  const v = ownKey(VIEWS, key) ? VIEWS[key] : null;                                                // key 須為字串（陣列會被轉成同名字串）、且是自己的屬性
   if (!v) { console.error(MSG_VIEW_UNKNOWN, key); return null; }
-  const r = typeof v.elev === 'function' ? v.elev() : { pos: v.pos, tgt: v.tgt, fov: v.fov ?? BASE_FOV };
-  const ok = r && [r.pos, r.tgt].every(a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) && Number.isFinite(r.fov);
+  let r = null;
+  try { r = typeof v.elev === 'function' ? v.elev() : { pos: v.pos, tgt: v.tgt, fov: v.fov ?? BASE_FOV }; }
+  catch (err) { console.error(MSG_VIEW_BAD, key, err); return null; }                              // 預設視角函式丟例外：收成同一條 fail-closed 路
+  const ok = r && [r.pos, r.tgt].every(a => Array.isArray(a) && a.length === 3 && a.every(isNum)) && isNum(r.fov) && r.fov > 0 && r.fov < 180;
   if (!ok) { console.error(MSG_VIEW_BAD, key); return null; }
   return r;
 }
@@ -3288,7 +3294,7 @@ function setView(key, instant) {
   viewKey = key;
   document.getElementById('sel-view').value = key;
   const p = new THREE.Vector3(...v.pos), t = new THREE.Vector3(...v.tgt);
-  if (instant) { camera.position.copy(p); controls.target.copy(t); setFov(v.fov); } else flyTo(p, t, v.fov);
+  if (instant) { anim = null; camera.position.copy(p); controls.target.copy(t); setFov(v.fov); } else flyTo(p, t, v.fov);   // instant 連進行中的飛行一起取消
   return true;
 }
 function pickView(key) {   // 選單與「立面」按鈕共用：先預檢，壞 key 就把選單放回原值、不離開漫遊、不存設定；合法才離開漫遊、換視角、存設定
@@ -3697,7 +3703,8 @@ function walkCamera() {
 }
 function enterWalk() {
   if (walk.on) return;
-  walk.saved = { pos: camera.position.clone(), tgt: controls.target.clone(), fov: camera.fov };
+  walk.saved = anim ? { pos: anim.p1.clone(), tgt: anim.q1.clone(), fov: anim.f1 }                   // 飛行中進入：記飛行終點，離開時直接到位（第 20 輪紅隊）
+                    : { pos: camera.position.clone(), tgt: controls.target.clone(), fov: camera.fov };
   walk.on = true; walkActive = true;
   anim = null;
   controls.enabled = false;
