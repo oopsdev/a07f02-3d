@@ -129,6 +129,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .reset-btn { align-self: flex-start; font: inherit; font-size: 12px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .reset-btn:hover { border-color: var(--accent); color: var(--ink); }
 .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.shot-row { display: flex; gap: 8px; min-width: 0; }
+.shot-row select { flex: 1; }
+#shot { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+#shot:hover { border-color: var(--accent); }
 .row label { flex: 1; }
 .row output { font-family: var(--font-data); font-size: 12px; color: var(--muted); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 100%; accent-color: var(--accent); }
@@ -380,6 +384,17 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
             </select>
           </div>
           <div class="field">
+            <label for="sel-shot">輸出圖片</label>
+            <div class="shot-row">
+              <select id="sel-shot" aria-label="輸出倍率">
+                <option value="2">2×</option>
+                <option value="3">3×</option>
+                <option value="4">4×</option>
+              </select>
+              <button type="button" id="shot" title="把目前畫面以 2～4 倍大小繪製成 PNG 下載（不含文字標籤）">下載 PNG</button>
+            </div>
+          </div>
+          <div class="field">
             <label for="sel-wall">牆面顏色</label>
             <select id="sel-wall"></select>
           </div>
@@ -509,6 +524,11 @@ const MSG_VIEW_UNKNOWN = '沒有這個視角，相機不動：';
 const MSG_VIEW_BAD = '立面視角算不出相機位置（常數有誤），相機不動：';
 const MSG_ELEV_HINT = '區塊立面：相機這一側的牆與家具已剖切 · 拖曳可繞著看 · 換視角即恢復';
 const MSG_CLIP_BAD = '剪裁規格有誤，改為不剪裁：';
+const MSG_SHOT_BAD = '無法輸出圖片（倍率、畫面尺寸或顯示卡上限不合法）：';
+const MSG_SHOT_CLAMP = '輸出倍率超過輸出上限，自動降到：';
+const MSG_SHOT_FAIL = '輸出圖片失敗：';
+const MSG_SHOT_BUFFER = '繪圖緩衝配置不到要求的大小或 WebGL context 已遺失';
+const MSG_SHOT_NOBLOB = 'toBlob 沒有回傳圖片';
 const MSG_MODEL_FAIL = 'IKEA 3D 模型載入失敗，這件家具改用方塊：';
 const MSG_WALK_BLOCKED = '前方被擋住了，換個方向試試';
 const MSG_WEBGL_FAIL = '這個瀏覽器無法啟動 3D 繪圖（WebGL）。請改用最新版 Chrome、Edge 或 Safari 開啟。';
@@ -3546,6 +3566,7 @@ const spin = document.getElementById('spin');
 spin.addEventListener('change', () => { controls.autoRotate = spin.checked; controls.autoRotateSpeed = 0.8; saveSettings(); });
 
 // ---------- 記住設定：存在瀏覽器 localStorage，重新載入時套用；讀寫失敗就照預設值顯示 ----------
+const selShot = document.getElementById('sel-shot');   // 輸出倍率（loadSettings 會設它，所以在這裡宣告）
 const SETTINGS_KEY = 'a07f02-settings-v5';   // 預設值改變時升版，舊的自動存檔不再套用
 function saveSettings() {
   if (!settingsReady) return;
@@ -3562,6 +3583,7 @@ function saveSettings() {
     entryfront: entryFront,
     entryback: entryBack,
     view: document.getElementById('sel-view').value,
+    shot: selShot.value,
     cut: +cut.value, sunAz: +sunAz.value, sunEl: +sunEl.value, spin: spin.checked,
     wall: wallColor,
     beam: beamMode,
@@ -3611,6 +3633,7 @@ function loadSettings() {
     buildDining(pick(s.dining, ['daily', 'guest'], 'daily'));
     buildLayout(pick(s.layout, Object.keys(LAYOUTS), 'k6'));
     setView(pick(s.view, Object.keys(VIEWS), 'iso'), true);
+    selShot.value = pick(s.shot, ['2', '3', '4'], '2');
   } else {
     // 沒有存檔，或存檔套用到一半失敗後清掉重來：把 loadSettings 直接改的狀態都放回程式預設，再重畫（第 12 輪紅隊 F8）
     living.swap = false; living.vitrine = false; kitchen.open = false;
@@ -3618,6 +3641,7 @@ function loadSettings() {
     setKitchen(kitchen.open);   // 依預設值更新廚房說明與摘要（內含 rebuild）
     updatePartitionUI();        // 臥室一預設為實牆＋頂部樑下展示櫃：更新選單、子選項顯示與說明
     buildTV();
+    selShot.value = '2';
   }
   settingsReady = true;
   saveSettings();
@@ -3779,6 +3803,64 @@ function exitWalk() {
   setClip(anim ? null : (walk.saved.clip ?? null));   // 回到進入前的立面視角時剖切也回來（提示列跟著換）；漫遊中按空間按鈕啟動的飛行還在飛：不剖切，抵達時由 loop 依該飛行的規格處理
 }
 walkBtn.addEventListener('click', () => walk.on ? exitWalk() : enterWalk());
+
+// ---------- 高解析度圖片輸出（第 20 輪第 4 層）：把目前畫面以 CSS 尺寸 × 倍率離線繪製成 PNG 下載；DOM 標籤不在圖裡 ----------
+const EXPORT_SCALES = [2, 3, 4], EXPORT_MAX_PIXELS = 32e6, SHOT_REVOKE_MS = 1000;   // 倍率選項、像素預算（約 8000 × 4000，暫定）、下載後釋放 blob URL 的延遲（同步 revoke 在 Firefox／Safari 可能取消下載）
+const shotBtn = document.getElementById('shot');
+const posNum = v => typeof v === 'number' && Number.isFinite(v) && v > 0;
+function shotCap() {   // 預設繪圖緩衝的單邊上限：貼圖上限、renderbuffer 上限、viewport 上限取最小；任一拿不到（或查詢丟例外）就回 null（fail-closed，不猜 4096）
+  try {
+    const gl = renderer.getContext(), dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS), hasDims = dims != null && typeof dims === 'object' && typeof dims.length === 'number';
+    const parts = [renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), hasDims ? dims[0] : NaN, hasDims ? dims[1] : NaN];
+    return parts.every(posNum) ? Math.min(...parts) : null;
+  } catch (err) { return null; }
+}
+function shotName(W, H) {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+  return `A07F02_${walk.on ? 'walk' : viewKey}_${stamp}_${W}x${H}.png`;
+}
+function downloadBlob(blob, name) {
+  if (!blob) { console.error(MSG_SHOT_FAIL, MSG_SHOT_NOBLOB); return; }
+  try {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), SHOT_REVOKE_MS);
+  } catch (err) { console.error(MSG_SHOT_FAIL, err); }                     // 不是 Blob 或下載被擋：記錄，不外洩例外
+}
+function exportImage(k) {
+  if (!EXPORT_SCALES.includes(k)) { console.error(MSG_SHOT_BAD, k); return false; }
+  let cssW, cssH, cap, gl, size0, ratio0;                                     // 先讀齊所有輸入並驗證，任何一個讀不到或不合法就不動緩衝（fail-closed）
+  try {
+    cssW = host.clientWidth; cssH = host.clientHeight; cap = shotCap(); gl = renderer.getContext();
+    const sz = renderer.getSize(new THREE.Vector2()); size0 = sz ? { x: sz.x, y: sz.y } : null; ratio0 = renderer.getPixelRatio();
+  } catch (err) { console.error(MSG_SHOT_BAD, err); return false; }
+  if (!posNum(cssW) || !posNum(cssH) || cap === null || !size0 || !posNum(size0.x) || !posNum(size0.y) || !posNum(ratio0)) { console.error(MSG_SHOT_BAD, cssW, cssH, cap, size0, ratio0); return false; }
+  let kk = k, W = 0, H = 0;                                                    // 超過單邊上限或像素預算就逐級降倍，最低 2（A1：2～4 倍）
+  for (; kk >= EXPORT_SCALES[0]; kk--) { W = Math.round(cssW * kk); H = Math.round(cssH * kk); if (Math.max(W, H) <= cap && W * H <= EXPORT_MAX_PIXELS) break; }
+  if (kk < EXPORT_SCALES[0]) { console.error(MSG_SHOT_BAD, k, cssW, cssH, cap); return false; }
+  if (kk < k) console.warn(MSG_SHOT_CLAMP, k, kk);
+  let done = false;
+  try {
+    renderer.setDrawingBufferSize(W, H, 1);                                   // 只放大繪圖緩衝，CSS 尺寸與 camera.aspect 不動
+    if (gl.isContextLost() || gl.drawingBufferWidth !== W || gl.drawingBufferHeight !== H) {   // 瀏覽器配不到這麼大的緩衝會縮小重試或遺失 context：不能下載假成功的圖
+      console.error(MSG_SHOT_FAIL, MSG_SHOT_BUFFER, W, H, gl.drawingBufferWidth, gl.drawingBufferHeight); return false;
+    }
+    if (anim && !walk.on) {                                                    // 軌道模式飛行中：緩衝確認可用後才提前到位（失敗不改畫面），並像 render loop 一樣重新對準目標
+      camera.position.copy(anim.p1); controls.target.copy(anim.q1); setFov(anim.f1); setClip(anim.clip ?? null); anim = null; controls.update();
+    }                                                                         // 漫遊中：輸出漫遊相機本身，不碰還在等的飛行
+    renderer.render(scene, camera);                                           // 不畫 DOM 標籤
+    if (gl.isContextLost()) { console.error(MSG_SHOT_FAIL, MSG_SHOT_BUFFER); return false; }
+    const name = shotName(W, H);
+    renderer.domElement.toBlob(blob => downloadBlob(blob, name), 'image/png');   // 同一工作內：toBlob 在呼叫當下複製位圖，之後還原也不影響
+    done = true;
+  } catch (err) { console.error(MSG_SHOT_FAIL, err); }
+  finally { try { renderer.setDrawingBufferSize(size0.x, size0.y, ratio0); } catch (err) { console.error(MSG_SHOT_FAIL, err); } }   // 不論成敗都還原，恰一次
+  return done;
+}
+shotBtn.addEventListener('click', () => exportImage(+selShot.value));
+selShot.addEventListener('change', saveSettings);
 // 拖曳轉頭（抓住畫面的方向：往右拖＝往左看），點一下＝往點到的方向走一步；
 // 手機雙指捏合＝縮放（改變視角 WALK_FOV_MIN～WALK_FOV_MAX，像拉近鏡頭，人不移動）。雙指放開前不算點擊
 const WALK_FOV_MIN = 30, WALK_FOV_MAX = 90;

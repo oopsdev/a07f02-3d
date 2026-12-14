@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
 date: 2026-12-14
-version: 2.8.0
+version: 2.9.0
 ---
 
 # 系統架構
@@ -60,6 +60,8 @@ flowchart TD
   V -->|區塊立面 選單或立面按鈕| EV[elevView 相機退到視野角 35 的距離 視線水平]
   EV --> CP[setClip 全域剪裁平面切掉相機側]
   CP --> U
+  V -->|輸出圖片| SH[exportImage 放大繪圖緩衝 離線繪製 toBlob 下載 PNG 再還原]
+  SH --> U
 ```
 
 ## 資料模型
@@ -86,6 +88,7 @@ flowchart TD
 | living / LIVING_AXIS / PART_CENTER / TV.cx | 電視位置：壁掛隔間牆時電視、電視櫃、沙發、咖啡桌對齊隔間牆客廳面中點 695.6（走道轉角到東外牆面），靠北牆時用客廳中軸 656.9；MILSBO 玻璃門櫃內定不放（living.vitrine） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
 | VIEWS / ELEV / elevView / setClip | 全屋視角（鳥瞰、俯視、餐廳看客廳，視野角 40）與六組區塊立面（每組 dir、wallFace、span、z、frontPlane、section 由平面常數推導；套用當下依畫面長寬比算相機位置，退到視野角剛好 ELEV_FOV_TARGET 35 的距離，可在房間外；`renderer.clippingPlanes` 放一個固定在世界座標的平面，把剖切線 section + 3 cm 相機側的東西全部切掉；fail-closed：未知 key 或算不出來就不動相機、規格不合法就不剪） |
+| exportImage / EXPORT_SCALES / EXPORT_MAX_PIXELS | 高解析度輸出：倍率 2／3／4（存設定 shot），輸出尺寸 = CSS 尺寸 × 倍率，上限 = min(maxTextureSize, MAX_RENDERBUFFER_SIZE, MAX_VIEWPORT_DIMS) 與像素預算 3,200 萬（超過自動降倍、最低 2）；`setDrawingBufferSize(W, H, 1)` → `render` → `toBlob` → finally 還原；放大後緩衝尺寸不符或 context 遺失就不下載（fail-closed） |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
 | LIGHTS / PENDANT | 客戶單元圖的燈具位置與類型（平頂燈、崁燈、壁燈、景觀燈、出線口）；餐廳吊燈（IKEA VÄXJÖ）的吊點、尺寸、電線長度、吊法（掛鉤繞線或出線延伸）與原出線口 |
