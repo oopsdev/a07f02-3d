@@ -1,7 +1,7 @@
 ---
 title: A07F02 3D 模型架構
 date: 2026-12-14
-version: 2.7.0
+version: 2.8.0
 ---
 
 # 系統架構
@@ -57,8 +57,9 @@ flowchart TD
   Y -->|離開室內| R
   X --> U
   V -->|旋轉縮放| U
-  V -->|區塊立面 選單或立面按鈕| EV[elevView 相機退到房間邊 視線水平 視野角依畫面算]
-  EV --> U
+  V -->|區塊立面 選單或立面按鈕| EV[elevView 相機退到視野角 35 的距離 視線水平]
+  EV --> CP[setClip 全域剪裁平面切掉相機側]
+  CP --> U
 ```
 
 ## 資料模型
@@ -84,7 +85,7 @@ flowchart TD
 | SHOWCASE / caseOn / caseMinBand / caseGlassH / caseDoorH / caseEndGap / caseLen / caseChannel / caseEndD / caseDoorW | 樑下展示櫃（預設開啟，partition.showcase）：客廳側上下槽外面 y = 落地窗開口南緣 OP.livDoor[1]（牆面外 20、櫃深 30）、長 235（東端留 10 不貼落地窗牆，與西端對稱，留空處原牆不切、到樑底（第 15 輪：北牆只切割頂部開口、下方牆體保留））、客廳側固定玻璃單片膠合（panes 1，panelsOf 在展示櫃時回 1）、木作底板厚 4、兩端玻璃側板厚 0.8（endMat glass，同客廳側玻璃，深 caseEndD = 櫃深 − 槽深：無框 26.5、有框 25）從客廳側槽／框後面（caseChannel：無框 3.5、有框 5）一路到書房側推拉門、書房側 2 片推拉玻璃在兩側板之間（櫃內開口 233.4、每片 caseDoorW 119.7，上下軌 3.5、重疊 6）；玻璃淨高 ≥ 10 才成立，否則以純玻璃帶畫；匯出 bed1.showcase（v 14） |
 | living / LIVING_AXIS / PART_CENTER / TV.cx | 電視位置：壁掛隔間牆時電視、電視櫃、沙發、咖啡桌對齊隔間牆客廳面中點 695.6（走道轉角到東外牆面），靠北牆時用客廳中軸 656.9；MILSBO 玻璃門櫃內定不放（living.vitrine） |
 | LAYOUTS / DINING / TV / SOFA / COFFEE / VITRINE | 家具配置與 IKEA 尺寸 |
-| VIEWS / ELEV / elevView | 全屋視角（鳥瞰、俯視、餐廳看客廳，視野角 40）與六組區塊立面（每組 dir、wallFace、span、z、frontPlane、roomEdge 由平面常數推導；套用當下依畫面長寬比算相機位置與視野角 30～70，fail-closed：未知 key 或算不出來就不動相機） |
+| VIEWS / ELEV / elevView / setClip | 全屋視角（鳥瞰、俯視、餐廳看客廳，視野角 40）與六組區塊立面（每組 dir、wallFace、span、z、frontPlane、section 由平面常數推導；套用當下依畫面長寬比算相機位置，退到視野角剛好 ELEV_FOV_TARGET 35 的距離，可在房間外；`renderer.clippingPlanes` 放一個固定在世界座標的平面，把剖切線 section + 3 cm 相機側的東西全部切掉；fail-closed：未知 key 或算不出來就不動相機、規格不合法就不剪） |
 | VAF / VAF2 | 客廳與廚房天花板靜流風機（DWG 位置）：機身、進風格柵、進氣與排風管路徑、嵌在陽台天花板的出風口格柵 |
 | CEIL_PIPES | 天花板明管（DWG 風管圖層＋照片）：平面折線、管徑、高度、末端彎頭、較低的續接段、露台天花板出風格柵或弧形天花板立面的魚眼罩（tube 畫水平圓管、soffitGrille 畫格柵、cap 畫魚眼罩） |
 | LIGHTS / PENDANT | 客戶單元圖的燈具位置與類型（平頂燈、崁燈、壁燈、景觀燈、出線口）；餐廳吊燈（IKEA VÄXJÖ）的吊點、尺寸、電線長度、吊法（掛鉤繞線或出線延伸）與原出線口 |

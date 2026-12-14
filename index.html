@@ -507,6 +507,8 @@ const MSG_ENTRY_BACK_CFG = '玄關櫃後段設定有誤：有吊掛區（hang �
 const MSG_WALK_HINT = '點一下往那個方向走一步 · 拖曳轉頭 · 滾輪／雙指縮放 · 方向鍵／WASD 移動 · Esc 離開';
 const MSG_VIEW_UNKNOWN = '沒有這個視角，相機不動：';
 const MSG_VIEW_BAD = '立面視角算不出相機位置（常數有誤），相機不動：';
+const MSG_ELEV_HINT = '區塊立面：相機這一側的牆與家具已剖切 · 拖曳可繞著看 · 換視角即恢復';
+const MSG_CLIP_BAD = '剪裁規格有誤，改為不剪裁：';
 const MSG_MODEL_FAIL = 'IKEA 3D 模型載入失敗，這件家具改用方塊：';
 const MSG_WALK_BLOCKED = '前方被擋住了，換個方向試試';
 const MSG_WEBGL_FAIL = '這個瀏覽器無法啟動 3D 繪圖（WebGL）。請改用最新版 Chrome、Edge 或 Safari 開啟。';
@@ -1108,6 +1110,7 @@ function redrawFurniture() {
   buildTV();
   buildDining(diningMode);
   buildLayout(document.getElementById('sel-layout').value);
+  refreshClip();
 }
 if (IKEA_SRC && typeof IKEA_SRC === 'object' && Object.keys(IKEA_SRC).length) {
   document.getElementById('furn-field').hidden = false;
@@ -1533,7 +1536,7 @@ const TV = {
   footInset: 20,                  // 雙腳距機身左右邊緣約 20 cm
 };
 // IKEA STOCKHOLM 三人座（Seglora 天然皮革/鋁腳）：211 × 88 × 80，座寬 158、座深 59、座高 43、扶手高 72
-const SOFA = { get x0() { return TV.cx - 105.5; }, get x1() { return TV.cx + 105.5; }, y0: hi('livN'), y1: hi('livN') + 88, seat: 43, back: 80, arm: 72, armW: 26.5, backD: 29, leg: 14 };
+const SOFA = { get x0() { return TV.cx - 105.5; }, get x1() { return TV.cx + 105.5; }, y0: hi('livN'), y1: hi('livN') + 88, wallGap: 0.3, seat: 43, back: 80, arm: 72, armW: 26.5, backD: 29, leg: 14 };
 // IKEA BESTÅ 電視櫃（白色/Lappviken 棕色胡桃木紋）：180 × 42 × 39
 const BENCH = { w: 180, d: 42, h: 39 };
 // IKEA MILSBO 玻璃門櫃（白色）：73 × 42 × 175，強化玻璃門與 3 片玻璃層板；放在「面對電視的左邊」，緊貼電視櫃（間隔 0）
@@ -1549,6 +1552,8 @@ const vitrineOn = () => living.vitrine && vitrineFits();
 const CARPCAB = { x0: hi('livW'), x1: lo('livE'), d: 40, doorW: 60 };
 // IKEA STOCKHOLM 2025 咖啡桌（深棕色橡木實木貼皮，實心橡木腳）：圓形直徑 90、高 38
 const COFFEE = { dia: 90, h: 38, gap: 38 };
+const sofaFrontY = () => useModel('sofa') ? SOFA.y0 + SOFA.wallGap + ikeaSize('sofa')[2] : SOFA.y1;   // 沙發正面 y（3D 模型以實際深度計；互換前的座標）
+const coffeeFarY = () => sofaFrontY() + COFFEE.gap + COFFEE.dia;                                      // 咖啡桌離電視櫃最近的一緣 y（互換前的座標；電視牆立面的剖切線）
 const tvMat = {
   body:   new THREE.MeshStandardMaterial({ color: 0x1b1d1e, roughness: 0.4, metalness: 0.3 }),
   screen: new THREE.MeshStandardMaterial({ color: 0x0c1820, roughness: 0.15, metalness: 0.2, emissive: 0x0b2233, emissiveIntensity: 0.6 }),
@@ -1677,8 +1682,8 @@ function buildTV() {
 
   // 沙發（預設靠客廳北牆；互換後靠臥室一牆）
   const s = SOFA, sofaModel = useModel('sofa');
-  const sofaFront = sofaModel ? s.y0 + 0.3 + ikeaSize('sofa')[2] : s.y1;               // 沙發正面（3D 模型以實際深度計）
-  if (sofaModel) put('sofa', TV.cx, [s.y0 + 0.3, 1], 'S');                              // 靠背貼牆、正面朝電視
+  const sofaFront = sofaFrontY();                                                                   // 沙發正面（3D 模型以實際深度計）
+  if (sofaModel) put('sofa', TV.cx, [s.y0 + s.wallGap, 1], 'S');                              // 靠背貼牆、正面朝電視
   else {
     for (const [lx, ly] of [[s.x0 + 8, s.y0 + 6], [s.x1 - 12, s.y0 + 6], [s.x0 + 8, s.y1 - 10], [s.x1 - 12, s.y1 - 10]]) {
       box(lx, lx + 4, ly, ly + 4, 0, s.leg, tvMat.leg, tvMat.leg, g);                // 鋁腳 14 cm
@@ -2736,11 +2741,11 @@ function pegMat(lenCm, hCm, offU = 0, offV = 0) {
   tex.offset.set(offU / 10, offV / 10);                                   // 拆成多塊時用偏移讓孔位連續
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
 }
-const PEGBOARD = { x0: lo('thickN') + 0.3, x1: COUNTER_X1 - 0.8, face: lo('kN'), h0: 0, h1: BEAM_BOTTOM - 2, t: 1.2 };   // 上緣做到廚房北側樑的樑底
+const PEGBOARD = { x0: lo('thickN') + 0.3, x1: COUNTER_X1 - 0.8, face: lo('kN'), h0: 0, h1: BEAM_BOTTOM - 2, t: 1.2, off: 0.3, hang: 23 };   // 上緣做到廚房北側樑的樑底
 {
   const g = new THREE.Group(), PB = PEGBOARD;
   const peg = pegMat(PB.x1 - PB.x0, PB.h1 - PB.h0), edge = PEG_EDGE;
-  const by0 = PB.face - 0.3 - PB.t, by1 = PB.face - 0.3;                // 離牆 0.3，不與牆面共平面
+  const by0 = PB.face - PB.off - PB.t, by1 = PB.face - PB.off;                // 離牆 0.3，不與牆面共平面
   const board = box(PB.x0, PB.x1, by0, by1, PB.h0, PB.h1, edge, edge, g);
   board.material = board.material.slice(); board.material[5] = peg;     // 朝北（餐廳側）那一面用洞洞板貼圖
   const steel = mat.steel;
@@ -2750,7 +2755,7 @@ const PEGBOARD = { x0: lo('thickN') + 0.3, x1: COUNTER_X1 - 0.8, face: lo('kN'),
     box(cx - 1, cx + 1, by0 - 4, by0, top + 2, top + 6, steel, steel, g);          // 掛勾
     box(cx - 15, cx + 15, by0 - 21, by0 - 3, top - 55, top - 4, m, m, g);          // 包身
     box(cx - 14, cx + 14, by0 - 22, by0 - 4, top - 6, top + 1, a, a, g);           // 頂蓋
-    box(cx - 10, cx + 10, by0 - 23, by0 - 20, top - 45, top - 20, a, a, g);        // 前袋
+    box(cx - 10, cx + 10, by0 - PB.hang, by0 - 20, top - 45, top - 20, a, a, g);        // 前袋
     for (const s of [-1, 1]) {
       box(cx + s * 15, cx + s * 18, by0 - 17, by0 - 7, top - 50, top - 28, a, a, g);   // 側袋
       box(cx + s * 7 - 2.5, cx + s * 7 + 2.5, by0 - 3, by0 - 1, top - 50, top - 2, a, a, g);   // 背帶
@@ -2836,12 +2841,13 @@ let dyn = new THREE.Group();
 scene.add(dyn);
 // 樑：取自客戶單元圖 PDF／DWG 的樑邊線（0_ARCH 圖層虛線），與平面定義用同一個 PDF 換算；與牆面重疊的樑邊直接引用牆面（內縮 0.3 避免共平面）
 // ext: true 的段落在外牆以外（後陽台、露台上方），整支用外牆磚材質；室內段與室外段的分界都切在牆體中間，切面藏在牆裡
+const ENTRY_BEAM_Y1 = 353.6;   // 玄關北側樑南緣 y（DWG 樑線；也是玄關立面的剖切線）
 const BEAMS = [
   { x0: 248.1, x1: 793.1, y0: 158.6, y1: hi('livN') - 0.3, ext: true, name: '後陽台／客廳北側樑（客廳側與電視牆齊平，往後陽台凸出）' },
   { x0: lo('thick') + 0.3, x1: hi('gbE') - 0.3, y0: hi('north') + 0.1, y1: WL.dinN.c, name: '餐廳西側縱樑（客浴段）' },
   { x0: hi('gbE') - 0.3, x1: 248.1, y0: hi('north') + 0.1, y1: WL.dinN.c, ext: true, name: '餐廳西側縱樑（凸出到後陽台的部分）' },
   { x0: lo('thick') + 0.3, x1: 248.1, y0: WL.dinN.c, y1: lo('south') - 0.3, name: '餐廳西側縱樑（餐廳、玄關、廚房、主浴旁）' },
-  { x0: lo('entW') + 0.3, x1: lo('thick') + 0.3, y0: lo('entNx') + 0.3, y1: 353.6, name: '玄關北側樑' },
+  { x0: lo('entW') + 0.3, x1: lo('thick') + 0.3, y0: lo('entNx') + 0.3, y1: ENTRY_BEAM_Y1, name: '玄關北側樑' },
   { x0: 248.1, x1: 793.1, y0: 458.6, y1: hi('kN') - 0.3, name: '廚房／臥室一北側樑（廚房、臥室一側與牆齊平）' },
   { x0: hi('entW') - 0.3, x1: lo('thick') + 0.3, y0: 488.6, y1: hi('entS') - 0.3, name: '玄關南側樑' },
   // 東側大樑：DWG 樑線 x 793.1（內緣）與 858.1（外緣）成對、全長 y 68.6～918.6，寬 65；客廳段外緣超出客廳東外牆面 20 cm（在陽台弧形天花板內），臥室一段外緣距東外牆面 25 cm
@@ -3216,6 +3222,7 @@ function select(id, fly) {
       const y = dist * 0.35, h = Math.hypot(offset.x, offset.z), r = Math.sqrt(dist * dist - y * y);
       if (h < 1e-6) offset.set(0, y, r); else offset.set(offset.x * r / h, y, offset.z * r / h);   // 水平分量為 0（相機在目標點上）就從南邊看
     }
+    setClip(null);                                        // 飛到房間概覽：不剖切
     flyTo(target.clone().add(offset), target, BASE_FOV);   // 從立面視角點地板：視野角回全屋預設
   }
 }
@@ -3228,19 +3235,21 @@ for (const mesh of floorMeshes.values()) {
 
 // ---------- 視角 ----------
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-// 區塊立面（第 20 輪）：每區一組由平面常數推導的「立面預設視角」——相機退到該房間允許的最遠處、視線水平、目標點在櫃體中心高度，
-//   視野角依畫面長寬比算到剛好裝下整面櫃體（ELEV_FOV_MIN～ELEV_FOV_MAX）。本層相機不越過房間對面的牆（roomEdge），所以淺的房間會撞視野角上限、只看到中段。
-//   每組：dir 視線方向（S +y、N −y、E +x、W −x）、wallFace 櫃體靠的牆面、span 沿牆範圍、z 高度範圍、frontPlane 櫃體最凸的正面、roomEdge 相機後方那道牆的室內面（都是平面 cm）
-const ELEV_FOV_MIN = 30, ELEV_FOV_MAX = 70, ELEV_MARGIN = 10, ELEV_EDGE = 15;   // 立面：視野角範圍（度）、櫃體四周留白、相機離後方牆面最小距離（cm，須大於 camera.near 10）
+const hintEl = document.getElementById('hint'), hintDefault = hintEl.textContent;   // 左下提示列（漫遊與區塊立面會換文字）
+// 區塊立面（第 20 輪）：每區一組由平面常數推導的「立面預設視角」——視線水平、目標點在櫃體中心高度（牆面上），相機退到視野角剛好 ELEV_FOV_TARGET 的距離，
+//   可以在房間外：以一個固定在世界座標的全域剪裁平面（renderer.clippingPlanes）把剖切線（section）相機側的牆與家具全部切掉，所以不會被擋。
+//   每組：dir 視線方向（S +y、N −y、E +x、W −x）、wallFace 櫃體靠的牆面、span 沿牆範圍、z 高度範圍、frontPlane 櫃體最凸的正面、section 剖切線（都是平面 cm；剖切線不得越過 frontPlane）
+const ELEV_FOV_MIN = 30, ELEV_FOV_MAX = 70, ELEV_FOV_TARGET = 35, ELEV_MARGIN = 10, ELEV_SECTION_INSET = 3;   // 立面：視野角安全範圍（度）、目標視野角（暫定 35）、櫃體四周留白（cm）、剖切面往目標側推進（cm；貼在剖切線上厚度 ≤ 3 的東西一起切掉）
 const ELEV = {
-  'elev-entry':   () => ({ dir: 'S', wallFace: ENTRY_CAB.wall, span: [ENTRY_CAB.fx0, ENTRY_CAB.bx1], z: [0, ENTRY_CAB.bh], frontPlane: ENTRY_CAB.wall - ENTRY_CAB.bd, roomEdge: hi('entN') }),
+  'elev-entry':   () => ({ dir: 'S', wallFace: ENTRY_CAB.wall, span: [ENTRY_CAB.fx0, ENTRY_CAB.bx1], z: [0, ENTRY_CAB.bh], frontPlane: ENTRY_CAB.wall - ENTRY_CAB.bd, section: ENTRY_BEAM_Y1 }),   // 剖切線：玄關北側樑南緣（樑整根切掉；暫定。取北牆南面 hi('entN') 的話樑會剩 7 cm 懸在櫃頂前）
   'elev-tv':      () => living.swap   // 電視互換到北牆時整組以客廳中線鏡射（同 buildTV 的 yy()），改從南側往北看
-    ? ({ dir: 'N', wallFace: LIVING_MIRROR - TV.wallFace, span: [CARPCAB.x0, CARPCAB.x1], z: [0, WALL_H], frontPlane: LIVING_MIRROR - (TV.wallFace - BENCH.d), roomEdge: LIVING_MIRROR - hi('livN') })   // 北牆整面吊櫃，中點 = LIVING_AXIS = TV.cx
-    : ({ dir: 'S', wallFace: TV.wallFace, span: [lo('b1W'), lo('livE')], z: [0, WALL_H], frontPlane: TV.wallFace - BENCH.d, roomEdge: hi('livN') }),   // 隔間牆客廳面，中點 = PART_CENTER = TV.cx
-  'elev-bed1':    () => ({ dir: 'N', wallFace: hi('kN'), span: [PARTS.b1n.from, lo('b1E')], z: [0, b1Top()], frontPlane: hi('kN'), roomEdge: lo('b1S') }),
-  'elev-robe':    () => ({ dir: 'W', wallFace: MB_W, span: [WARDROBE.y0, WARDROBE.y1], z: [0, WARDROBE.h], frontPlane: MB_W + ROBE_DEPTH, roomEdge: MB_E }),
-  'elev-kitchen': () => ({ dir: 'W', wallFace: hi('lining'), span: [hi('kN'), lo('kS')], z: [0, CEIL.kitchen], frontPlane: COUNTER_X1, roomEdge: FRIDGE_X1 - KIT.fridge }),   // 暫定退到冰箱西面（東牆邊會站進冰箱裡）
-  'elev-dining':  () => ({ dir: 'N', wallFace: DINING.wall, span: [lo('gbE'), hi('livW')], z: [0, WALL_H], roomEdge: lo('kN'),
+    ? ({ dir: 'N', wallFace: LIVING_MIRROR - TV.wallFace, span: [CARPCAB.x0, CARPCAB.x1], z: [0, WALL_H], frontPlane: LIVING_MIRROR - (TV.wallFace - BENCH.d), section: LIVING_MIRROR - coffeeFarY() })   // 北牆整面吊櫃，中點 = LIVING_AXIS = TV.cx；剖切線在（鏡射後的）咖啡桌遠緣，沙發與咖啡桌都切掉
+    : ({ dir: 'S', wallFace: TV.wallFace, span: [lo('b1W'), lo('livE')], z: [0, WALL_H], frontPlane: TV.wallFace - BENCH.d, section: coffeeFarY() }),   // 隔間牆客廳面，中點 = PART_CENTER = TV.cx；剖切線在咖啡桌遠緣（沙發背對相機會擋住電視櫃下半、咖啡桌會遮住下段約 30 cm，都切掉；暫定）
+  'elev-bed1':    () => ({ dir: 'N', wallFace: hi('kN'), span: [PARTS.b1n.from, lo('b1E')], z: [0, b1Top()], frontPlane: hi('kN'), section: lo('b1S') }),   // 剖切線：臥室一南牆北面
+  'elev-robe':    () => ({ dir: 'W', wallFace: MB_W, span: [WARDROBE.y0, WARDROBE.y1], z: [0, WARDROBE.h], frontPlane: MB_W + ROBE_DEPTH, section: MB_E }),   // 剖切線：主臥東牆西面（床保留，相機高 153 只被床遮到衣櫃離地約 22 以下）
+  'elev-kitchen': () => ({ dir: 'W', wallFace: hi('lining'), span: [hi('kN'), lo('kS')], z: [0, CEIL.kitchen], frontPlane: COUNTER_X1, section: FRIDGE_X1 - KIT.fridge }),   // 剖切線：冰箱西面（冰箱與電器櫃都在相機側，切掉）
+  'elev-dining':  () => ({ dir: 'N', wallFace: DINING.wall, span: [lo('gbE'), hi('livW')], z: [0, WALL_H],
+    section: Math.min(ENTRY_CAB.wall - ENTRY_CAB.bd, PEGBOARD.face - PEGBOARD.off - PEGBOARD.t - PEGBOARD.hang),   // 剖切線：玄關櫃正面與洞洞板掛物前緣（背包前袋）較北者，兩者都在相機與餐廳北牆之間、會擋住西段（暫定）
     frontPlane: diningLoc === 'fridge' ? DINING.wall + DIST_BOX.standoff + DIST_BOX.t : DINING.wall + DINING.gap + (diningMode === 'guest' ? DINING.leaf : 0) + DINING.body }),   // 餐桌靠北牆時桌面南緣（同 buildDining），冰箱旁時只剩配電箱飾板（把手不計）
 };
 const ELEV_DIR = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };         // 視線方向在平面上的 (x, y) 單位向量
@@ -3251,19 +3260,19 @@ function elevView(key, aspect = viewAspect()) {
   if (!ownKey(ELEV, key) || typeof ELEV[key] !== 'function') return null;
   const c = ELEV[key]();
   const pair = a => Array.isArray(a) && a.length === 2 && a.every(isNum) && a[1] > a[0];        // [小, 大] 兩個有限數
-  if (!c || !ownKey(ELEV_DIR, c.dir) || !pair(c.span) || !pair(c.z) || ![c.wallFace, c.frontPlane, c.roomEdge].every(isNum) || !isNum(aspect) || aspect <= 0) return null;   // 逐欄位驗型別與範圍（第 20 輪紅隊：只驗衍生值會放過 null／''／布林／數字字串／±Infinity）；不對就回 null，resolveView 記 MSG_VIEW_BAD
+  if (!c || !ownKey(ELEV_DIR, c.dir) || !pair(c.span) || !pair(c.z) || ![c.wallFace, c.frontPlane, c.section].every(isNum) || !isNum(aspect) || aspect <= 0) return null;   // 逐欄位驗型別與範圍（第 20 輪紅隊：只驗衍生值會放過 null／''／布林／數字字串／±Infinity）；不對就回 null，resolveView 記 MSG_VIEW_BAD
   const [nx, ny] = ELEV_DIR[c.dir], sgn = nx + ny;
   const w = c.span[1] - c.span[0], zh = c.z[1] - c.z[0], zc = (c.z[0] + c.z[1]) / 2, u = (c.span[0] + c.span[1]) / 2;
   const half = Math.max(zh / 2 + ELEV_MARGIN, (w / 2 + ELEV_MARGIN) / aspect);   // 要裝進畫面的「垂直半高」等價值（水平方向換算成垂直）
-  const t15 = Math.tan(Math.PI / 12);
-  const dmax = Math.abs(c.frontPlane - c.roomEdge) - ELEV_EDGE;              // 本層：相機不越過房間對面的牆
-  const d = Math.min(dmax, half / t15);                                      // 退距：裝得下時用 30° 的距離，否則退到房間允許的最遠處
+  const d = half / Math.tan(ELEV_FOV_TARGET / 2 * Math.PI / 180);            // 退距：相機退到視野角剛好 ELEV_FOV_TARGET 的距離（可在房間外，剖切面把後方切掉）
   const fov = Math.round(Math.max(ELEV_FOV_MIN, Math.min(ELEV_FOV_MAX, 2 * Math.atan(half / d) * 180 / Math.PI)) * 10) / 10;
   const at = (along, across) => nx ? [across, along] : [along, across];     // 沿牆座標與垂直牆座標 → 平面 (x, y)
   const [tx, ty] = at(u, c.wallFace), [px, py] = at(u, c.frontPlane - sgn * d);
-  if (!(w > 0 && zh > 0 && d > 0 && aspect > 0) || ![tx, ty, px, py, zc, fov].every(Number.isFinite)) return null;
+  const cutAt = c.section + sgn * ELEV_SECTION_INSET;                        // 有效剖切面：剖切線往目標側推 ELEV_SECTION_INSET
+  if (!(w > 0 && zh > 0 && d > 0 && aspect > 0) || ![tx, ty, px, py, zc, fov, cutAt].every(Number.isFinite)) return null;
+  if (!(sgn * (c.frontPlane - cutAt) > 0)) return null;                      // 剖切面不得切到櫃體正面（常數表有誤 → 不動相機）
   const [Tx, Tz] = P(tx, ty), [Px, Pz] = P(px, py);
-  return { pos: [Px, M(zc), Pz], tgt: [Tx, M(zc), Tz], fov };
+  return { pos: [Px, M(zc), Pz], tgt: [Tx, M(zc), Tz], fov, clip: { dir: c.dir, at: cutAt } };
 }
 const VIEWS = {
   iso: { pos: [-5.2, 10.5, 11.5], tgt: [0.2, 0, 0.2], fov: BASE_FOV },
@@ -3276,17 +3285,47 @@ function resolveView(key) {
   const v = ownKey(VIEWS, key) ? VIEWS[key] : null;                                                // key 須為字串（陣列會被轉成同名字串）、且是自己的屬性
   if (!v) { console.error(MSG_VIEW_UNKNOWN, key); return null; }
   let r = null;
-  try { r = typeof v.elev === 'function' ? v.elev() : { pos: v.pos, tgt: v.tgt, fov: v.fov ?? BASE_FOV }; }
+  try { r = typeof v.elev === 'function' ? v.elev() : { pos: v.pos, tgt: v.tgt, fov: v.fov ?? BASE_FOV, clip: null }; }
   catch (err) { console.error(MSG_VIEW_BAD, key, err); return null; }                              // 預設視角函式丟例外：收成同一條 fail-closed 路
-  const ok = r && [r.pos, r.tgt].every(a => Array.isArray(a) && a.length === 3 && a.every(isNum)) && isNum(r.fov) && r.fov > 0 && r.fov < 180;
+  const ok = r && [r.pos, r.tgt].every(a => Array.isArray(a) && a.length === 3 && a.every(isNum)) && isNum(r.fov) && r.fov > 0 && r.fov < 180
+    && (r.clip === null || normClip(r.clip) !== null);
   if (!ok) { console.error(MSG_VIEW_BAD, key); return null; }
   return r;
 }
 function setFov(f) { if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }
+// 全域剪裁平面：clip = { dir, at }（平面 cm）→ 保留目標側（normal·p + constant ≥ 0）、切掉相機側；null／undefined = 不剪裁。規格不對一律不剪（寧可不剪、不可亂剪）
+let clipSpec = null;
+const safeShow = v => { try { return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v); } catch (err) { return typeof v; } };   // 記錄用：丟例外的物件（已撤銷的 Proxy、bigint 欄位）不得讓記錄本身丟例外
+function normClip(c) {   // 合法 → 新物件 { dir, at }（不留呼叫端的參考）；其他（含陣列、丟例外的 getter、已撤銷的 Proxy）→ null
+  try {
+    if (c === null || typeof c !== 'object' || Array.isArray(c)) return null;
+    const n = { dir: c.dir, at: c.at };
+    return ownKey(ELEV_DIR, n.dir) && isNum(n.at) ? n : null;
+  } catch (err) { return null; }
+}
+function setClip(clip) {
+  if (clip == null) clip = null;
+  else { const n = normClip(clip); if (!n) console.error(MSG_CLIP_BAD, safeShow(clip)); clip = n; }
+  if (clip) {
+    const [nx, ny] = ELEV_DIR[clip.dir], s = nx + ny;
+    const at = nx ? M(clip.at - CX) : M(clip.at - CZ);                        // 剖切面在 three.js 該軸（x 或 z）的座標
+    renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(nx, 0, ny), -s * at)];
+  } else renderer.clippingPlanes = [];
+  clipSpec = clip;
+  if (!walkActive) hintEl.textContent = clip ? MSG_ELEV_HINT : hintDefault;
+}
+function refreshClip() {   // 剖切線跟著沙發（3D 模型載入、家具樣式、互換）：依目前的立面視角重算平面，相機不動（第 20 輪第 2 層紅隊）
+  if (!ownKey(ELEV, viewKey)) return;
+  const e = elevView(viewKey), c = e ? e.clip : null;
+  if (!e) console.error(MSG_VIEW_BAD, viewKey);                             // 換了家具後剖切線會切到櫃體：寧可不剪
+  if (anim && anim.clip) anim.clip = c;                                     // 還在飛：抵達時用新的
+  else if (walkActive) { if (walk.saved && walk.saved.clip) walk.saved.clip = c; }   // 漫遊中：離開時用新的
+  else if (clipSpec) setClip(c);
+}
 let anim = null, viewKey = 'iso';
 function flyTo(pos, tgt, fov = camera.fov) {
   if (reduceMotion) { camera.position.copy(pos); controls.target.copy(tgt); setFov(fov); return; }
-  anim = { t0: performance.now(), p0: camera.position.clone(), q0: controls.target.clone(), p1: pos, q1: tgt, f0: camera.fov, f1: fov };
+  anim = { t0: performance.now(), p0: camera.position.clone(), q0: controls.target.clone(), p1: pos, q1: tgt, f0: camera.fov, f1: fov, clip: null };
 }
 function setView(key, instant) {
   const v = resolveView(key);
@@ -3294,7 +3333,9 @@ function setView(key, instant) {
   viewKey = key;
   document.getElementById('sel-view').value = key;
   const p = new THREE.Vector3(...v.pos), t = new THREE.Vector3(...v.tgt);
-  if (instant) { anim = null; camera.position.copy(p); controls.target.copy(t); setFov(v.fov); } else flyTo(p, t, v.fov);   // instant 連進行中的飛行一起取消
+  if (!v.clip) setClip(null);                                               // 離開立面：立刻恢復整棟（飛出去時看得到全貌）
+  if (instant) { anim = null; camera.position.copy(p); controls.target.copy(t); setFov(v.fov); setClip(v.clip); }   // instant 連進行中的飛行一起取消
+  else { flyTo(p, t, v.fov); if (anim) anim.clip = v.clip; else setClip(v.clip); }   // 飛到定位（render loop k === 1）才剖切；reduceMotion 直接到位就立刻剖切
   return true;
 }
 function pickView(key) {   // 選單與「立面」按鈕共用：先預檢，壞 key 就把選單放回原值、不離開漫遊、不存設定；合法才離開漫遊、換視角、存設定
@@ -3410,7 +3451,7 @@ document.getElementById('sel-frame').addEventListener('change', e => { partition
 document.getElementById('sel-glass').addEventListener('change', e => { partition.glassType = e.target.value; updatePartitionUI(); rebuild(+cut.value); });
 document.getElementById('sel-showcase').addEventListener('change', e => { partition.showcase = e.target.value === 'case'; updatePartitionUI(); rebuild(+cut.value); buildTV(); });
 buildTV();
-document.getElementById('sel-living').addEventListener('change', e => { living.swap = e.target.value === 'swap'; buildTV(); updatePartitionUI(); });
+document.getElementById('sel-living').addEventListener('change', e => { living.swap = e.target.value === 'swap'; buildTV(); updatePartitionUI(); refreshClip(); });
 document.getElementById('sel-vitrine').addEventListener('change', e => { living.vitrine = e.target.value === 'left'; buildTV(); });
 document.getElementById('sel-part').addEventListener('change', e => setPartition(e.target.value));
 band.addEventListener('input', () => { partition.band = snapBand(+band.value); updatePartitionUI(); rebuild(+cut.value); buildTV(); });
@@ -3648,8 +3689,7 @@ ceilReady = true;
 ceilGroup.visible = false;
 scene.add(ceilGroup);
 const walk = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: 0, move: null, saved: null, drag: null, entryOpened: false, robeOpened: false };
-const walkBtn = document.getElementById('walk'), hintEl = document.getElementById('hint');
-const hintDefault = hintEl.textContent;
+const walkBtn = document.getElementById('walk');
 const walkRay = new THREE.Raycaster();
 walkRay.camera = camera;
 function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
@@ -3703,9 +3743,10 @@ function walkCamera() {
 }
 function enterWalk() {
   if (walk.on) return;
-  walk.saved = anim ? { pos: anim.p1.clone(), tgt: anim.q1.clone(), fov: anim.f1 }                   // 飛行中進入：記飛行終點，離開時直接到位（第 20 輪紅隊）
-                    : { pos: camera.position.clone(), tgt: controls.target.clone(), fov: camera.fov };
+  walk.saved = anim ? { pos: anim.p1.clone(), tgt: anim.q1.clone(), fov: anim.f1, clip: anim.clip }   // 飛行中進入：記飛行終點（含要剖切的平面），離開時直接到位（第 20 輪紅隊）
+                    : { pos: camera.position.clone(), tgt: controls.target.clone(), fov: camera.fov, clip: clipSpec };
   walk.on = true; walkActive = true;
+  setClip(null);                // 漫遊時整棟完整（立面的剖切記在 saved.clip，離開時恢復）
   anim = null;
   controls.enabled = false;
   controls.autoRotate = false;
@@ -3735,6 +3776,7 @@ function exitWalk() {
   walkBtn.textContent = '進入室內'; walkBtn.setAttribute('aria-pressed', 'false');
   clearTimeout(hintTimer);
   hintEl.textContent = hintDefault;
+  setClip(anim ? null : (walk.saved.clip ?? null));   // 回到進入前的立面視角時剖切也回來（提示列跟著換）；漫遊中按空間按鈕啟動的飛行還在飛：不剖切，抵達時由 loop 依該飛行的規格處理
 }
 walkBtn.addEventListener('click', () => walk.on ? exitWalk() : enterWalk());
 // 拖曳轉頭（抓住畫面的方向：往右拖＝往左看），點一下＝往點到的方向走一步；
@@ -4040,7 +4082,7 @@ renderer.setAnimationLoop(now => {
       camera.position.lerpVectors(anim.p0, anim.p1, e);
       controls.target.lerpVectors(anim.q0, anim.q1, e);
       setFov(anim.f0 + (anim.f1 - anim.f0) * e);
-      if (k === 1) anim = null;
+      if (k === 1) { setClip(anim.clip ?? null); anim = null; }            // 抵達：一律依這趟飛行的規格剖切（flyTo 建立的飛行 clip 為 null → 清掉）
     }
     controls.update();
   }
